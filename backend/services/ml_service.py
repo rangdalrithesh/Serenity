@@ -51,15 +51,62 @@ FEATURE_LABELS: Dict[str, str] = {
     "Residence_Type": "Residence type",
 }
 
-HEURISTIC_FEATURE_IMPORTANCE: List[Dict[str, Any]] = [
-    {"factor": "Course / academics", "contribution": 0.28},
-    {"factor": "Binge / control", "contribution": 0.22},
-    {"factor": "Emotional tone", "contribution": 0.15},
-    {"factor": "Relationship / connection", "contribution": 0.12},
-    {"factor": "Substance use", "contribution": 0.10},
-    {"factor": "Sleep quality", "contribution": 0.08},
-    {"factor": "Social support", "contribution": 0.05},
-]
+# Author-chosen heuristic weights (sum = 1.00).
+# IMPORTANT: These weights are subjective design choices and are NOT clinically validated.
+# They are used whenever model_status.json marks the trained ML model as usable=False.
+HEURISTIC_WEIGHTS: Dict[str, Dict[str, Any]] = {
+    "course_stress": {
+        "weight": 0.28,
+        "label": "Course / academics",
+        "factor_name": "Course + academic load",
+        "rationale": "Academic workload and deadlines are the most frequent student stressor tracked in check-ins.",
+    },
+    "binge_episodes": {
+        "weight": 0.22,
+        "label": "Binge / control",
+        "factor_name": "Binge / loss-of-control moments",
+        "rationale": "Self-reported loss-of-control eating episodes serve as a direct behavioral distress signal.",
+    },
+    "meme_mood": {
+        "weight": 0.15,
+        "label": "Emotional tone",
+        "factor_name": "Overall emotional tone",
+        "rationale": "Immediate affective check-in ('vibe check') captures day-to-day mood shifts.",
+    },
+    "relationship_status": {
+        "weight": 0.12,
+        "label": "Relationship / connection",
+        "factor_name": "Relationship / connection",
+        "rationale": "Interpersonal strain (such as 'complicated' status) adds moderate relational stress.",
+    },
+    "substance_use": {
+        "weight": 0.10,
+        "label": "Substance use",
+        "factor_name": "Substance use patterns",
+        "rationale": "Frequent coping via alcohol or substances indicates elevated coping strain.",
+    },
+    "sleep_quality": {
+        "weight": 0.08,
+        "label": "Sleep quality",
+        "factor_name": "Sleep quality",
+        "rationale": "Poor sleep reduces resilience and correlates with higher perceived daily stress.",
+    },
+    "social_support": {
+        "weight": 0.05,
+        "label": "Social support",
+        "factor_name": "Social support",
+        "rationale": "Low perceived social support modestly compounds strain when other stressors are elevated.",
+    },
+}
+
+HEURISTIC_FEATURE_IMPORTANCE: List[Dict[str, Any]] = sorted(
+    [
+        {"factor": cfg["label"], "contribution": cfg["weight"]}
+        for cfg in HEURISTIC_WEIGHTS.values()
+    ],
+    key=lambda x: x["contribution"],
+    reverse=True,
+)
 
 
 def reset_model_cache() -> None:
@@ -227,24 +274,24 @@ def compute_heuristic_score(payload: Dict[str, Any]) -> Dict[str, Any]:
     social_weight = 0.1 + (5 - social_val) * 0.1
 
     score = (
-        0.28 * course_norm
-        + 0.22 * binge_norm
-        + 0.15 * mood_weight
-        + 0.12 * rel_weight
-        + 0.10 * substance_weight
-        + 0.08 * sleep_weight
-        + 0.05 * social_weight
+        HEURISTIC_WEIGHTS["course_stress"]["weight"] * course_norm
+        + HEURISTIC_WEIGHTS["binge_episodes"]["weight"] * binge_norm
+        + HEURISTIC_WEIGHTS["meme_mood"]["weight"] * mood_weight
+        + HEURISTIC_WEIGHTS["relationship_status"]["weight"] * rel_weight
+        + HEURISTIC_WEIGHTS["substance_use"]["weight"] * substance_weight
+        + HEURISTIC_WEIGHTS["sleep_quality"]["weight"] * sleep_weight
+        + HEURISTIC_WEIGHTS["social_support"]["weight"] * social_weight
     )
     score = max(0.0, min(1.0, float(score)))
 
     factors = [
-        (course_norm, "Course + academic load"),
-        (binge_norm, "Binge / loss-of-control moments"),
-        (mood_weight, "Overall emotional tone"),
-        (rel_weight, "Relationship / connection"),
-        (substance_weight, "Substance use patterns"),
-        (sleep_weight, "Sleep quality"),
-        (social_weight, "Social support"),
+        (course_norm, HEURISTIC_WEIGHTS["course_stress"]["factor_name"]),
+        (binge_norm, HEURISTIC_WEIGHTS["binge_episodes"]["factor_name"]),
+        (mood_weight, HEURISTIC_WEIGHTS["meme_mood"]["factor_name"]),
+        (rel_weight, HEURISTIC_WEIGHTS["relationship_status"]["factor_name"]),
+        (substance_weight, HEURISTIC_WEIGHTS["substance_use"]["factor_name"]),
+        (sleep_weight, HEURISTIC_WEIGHTS["sleep_quality"]["factor_name"]),
+        (social_weight, HEURISTIC_WEIGHTS["social_support"]["factor_name"]),
     ]
     top_factor = max(factors, key=lambda x: x[0])[1]
 

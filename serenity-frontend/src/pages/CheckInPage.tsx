@@ -353,11 +353,14 @@ export function CheckInPage() {
           )}
 
           {step.id === 'lifestyle' && (
-            <Card title="🏃 body, fuel & bills check" subtitle="three real-world signals our ML model weighs heavily.">
+            <Card title="🏃 body, fuel & bills check (optional)" subtitle="saved to your check-in history only — does not affect your check-in score yet.">
               <div className="space-y-5">
+                <p className="rounded-xl border border-slate-300/60 dark:border-slate-700/70 bg-slate-100/70 dark:bg-slate-900/60 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
+                  Optional: these answers are saved to your history for future reflection, and do not change your score today.
+                </p>
                 <div>
                   <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-200">
-                    physical activity this week?
+                    physical activity this week? (optional)
                   </p>
                   <div className="grid grid-cols-3 gap-2">
                     {(['low', 'moderate', 'high'] as const).map((level) => (
@@ -379,7 +382,7 @@ export function CheckInPage() {
 
                 <div>
                   <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-200">
-                    diet quality lately?
+                    diet quality lately? (optional)
                   </p>
                   <div className="grid grid-cols-3 gap-2">
                     {(['poor', 'average', 'good'] as const).map((quality) => (
@@ -401,7 +404,7 @@ export function CheckInPage() {
 
                 <div>
                   <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-200">
-                    financial stress (0 = chill, 5 = heavy pressure)
+                    financial stress (0 = chill, 5 = heavy pressure, optional)
                   </p>
                   <div className="flex items-center gap-4">
                     <input
@@ -423,11 +426,14 @@ export function CheckInPage() {
           )}
 
           {step.id === 'academics_profile' && (
-            <Card title="🎓 quick student context" subtitle="gives the Random Forest real baseline context instead of fixed defaults.">
+            <Card title="🎓 quick student context (optional)" subtitle="saved to your check-in history only — does not affect your check-in score yet.">
               <div className="space-y-5">
+                <p className="rounded-xl border border-slate-300/60 dark:border-slate-700/70 bg-slate-100/70 dark:bg-slate-900/60 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
+                  Optional: saved to your check-in history only. These details do not affect your check-in score yet.
+                </p>
                 <div>
                   <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-200">
-                    semester credit load (15 – 29 credits)
+                    semester credit load (15 – 29 credits, optional)
                   </p>
                   <div className="flex items-center gap-4">
                     <input
@@ -447,7 +453,7 @@ export function CheckInPage() {
 
                 <div>
                   <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-200">
-                    current CGPA (0.0 – 4.0)
+                    current CGPA (0.0 – 4.0 scale, optional)
                   </p>
                   <div className="flex items-center gap-4">
                     <input
@@ -467,7 +473,7 @@ export function CheckInPage() {
 
                 <div>
                   <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-200">
-                    age (18 – 35)
+                    age (18 – 35, optional)
                   </p>
                   <div className="flex items-center gap-4">
                     <input
