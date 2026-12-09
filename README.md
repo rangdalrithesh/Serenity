@@ -107,6 +107,25 @@ When `source` is `"heuristic"`, the 0–1 score is computed from `HEURISTIC_WEIG
 - **Optional history-only fields (`physical_activity`, `diet_quality`, `financial_stress`, `semester_credit_load`, `cgpa` [0–4 scale], `age`):** clearly labeled as optional in `CheckInPage.tsx`, persisted to SQLite (`serenity_checkins`), and **do not affect the heuristic score yet** (kept available for future modeling if a validated dataset is added).
 
 #### Support Resources & Helpline Configuration
-All helpline numbers and the college counseling placeholder (`TODO_COLLEGE_COUNSELING_CONTACT`) live in one frontend config file: `serenity-frontend/src/config/supportResources.ts`. **Helpline numbers should be re-verified periodically.**
+All helpline numbers and the optional college counseling contact live in one frontend config file: `serenity-frontend/src/config/supportResources.ts`. `COLLEGE_COUNSELING_CONTACT` defaults to `''` (empty) and any empty or `TODO`-prefixed value is automatically hidden so no placeholder text renders. **Helpline numbers should be re-verified periodically.**
+
+#### Post-Deploy Checklist
+After deploying backend (Render) and frontend (Vercel):
+1. **Verify backend health & scoring source:**
+   - `GET https://<your-backend-host>/api/health` → `{"status": "ok", "service": "serenity-backend"}`.
+   - `POST https://<your-backend-host>/api/predict` → confirm `"source"` matches `backend/ml/model_status.json` (`"heuristic"` when `usable: false`, `"random_forest"` only if `usable: true`) and `"final_score"` is in `[0, 1]`.
+   - `GET https://<your-backend-host>/api/feature-importance` → confirm `"kind"` is `"scoring_weights"` (7 items summing to `1.00`) when gated off, or `"model_importance"` when usable.
+2. **Verify live frontend UI:**
+   - Open the deployed site, complete a check-in, and confirm the Story and Dashboard pages show `"Score from a transparent weighted check-in formula"` near the score (when `source` is `"heuristic"`).
+   - Confirm the persistent disclaimer renders cleanly with Tele-MANAS (`14416` or `1-800-891-4416`), `112`, and the trusted-support line, with **no placeholder (`TODO`) string**.
+   - Open `/therapist` and confirm the factor chart is labeled `"Scoring weights"` (matching `"kind": "scoring_weights"`).
+
+#### Frontend Tests
+```bash
+cd serenity-frontend
+npm run lint
+npm run build
+node --experimental-strip-types --test tests/supportResources.test.mjs
+```
 
 
