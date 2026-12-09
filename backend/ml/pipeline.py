@@ -2,22 +2,25 @@
 Students Mental Health ML Pipeline
 ==================================
 
-Core preprocessing, training, evaluation, and serialization classes for the
-Serenity student mental health RandomForestRegressor model.
+Core preprocessing, leak-free train/val/test splitting, evaluation, and
+serialization classes for the Serenity student mental health models.
 """
 
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 import warnings
 
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
+from sklearn.impute import SimpleImputer
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import KFold, cross_val_score, train_test_split
-from sklearn.preprocessing import OrdinalEncoder
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder
 
 warnings.filterwarnings("ignore")
 
@@ -35,7 +38,7 @@ class Config:
     MODEL_VERSION = "StudentMH_v1.0.0"
     RANDOM_STATE = 42
 
-    # Data split
+    # Data split (70% train / 15% val / 15% test)
     VAL_SIZE = 0.15
     TEST_SIZE = 0.15
     CV_FOLDS = 5
@@ -45,7 +48,7 @@ class Config:
     RF_MAX_DEPTH = 15
     RF_MIN_SAMPLES_SPLIT = 10
 
-    # Numeric features (medians stored as defaults)
+    # Numeric features (medians fitted on training split only)
     NUMERIC_FEATURES = ["Age", "CGPA", "Semester_Credit_Load", "Financial_Stress"]
 
     # Ordinal encodings (explicitly defined for interpretability)
@@ -80,17 +83,109 @@ class Config:
     ML_DIR = Path(__file__).resolve().parent
     REPO_ROOT = ML_DIR.parent.parent
     MODEL_SAVE_PATH = str(ML_DIR / "student_mh_model.pkl")
+    MODEL_STATUS_PATH = str(ML_DIR / "model_status.json")
     DATASET_PATH = str(REPO_ROOT / "students_mental_health_survey.csv")
     DATABASE_PATH = str(REPO_ROOT / "students_mental_health.db")
 
+    @classmethod
+    def raw_feature_columns(cls) -> List[str]:
+        """Ordered list of the 17 raw survey input columns."""
+        return (
+            list(cls.NUMERIC_FEATURES)
+            + list(cls.ORDINAL_MAPPINGS.keys())
+            + list(cls.NOMINAL_FEATURES)
+            + list(cls.BINARY_MAPPINGS.keys())
+        )
+
+
+def build_preprocessor() -> ColumnTransformer:
+    """
+    Build an unfitted scikit-learn ColumnTransformer for the 17 survey features.
+
+    All imputers and encoders are fitted strictly on the training split inside
+    train() or inside cross-validation folds to prevent data leakage.
+    """
+    transformers: List[Tuple[str, Any, List[str]]] = [
+        ("numeric", SimpleImputer(strategy="median"), list(Config.NUMERIC_FEATURES))
+    ]
+
+    for feature, categories in Config.ORDINAL_MAPPINGS.items():
+        ord_pipe = Pipeline(
+            [
+                ("imputer", SimpleImputer(strategy="most_frequent")),
+                (
+                    "encoder",
+                    OrdinalEncoder(
+                        categories=[categories],
+                        handle_unknown="use_encoded_value",
+                        unknown_value=-1,
+                    ),
+                ),
+            ]
+        )
+        transformers.append((f"ord_{feature}", ord_pipe, [feature]))
+
+    for feature in Config.BINARY_MAPPINGS:
+        bin_pipe = Pipeline(
+            [
+                ("imputer", SimpleImputer(strategy="most_frequent")),
+                (
+                    "encoder",
+                    OrdinalEncoder(
+                        categories=[["No", "Yes"]],
+                        handle_unknown="use_encoded_value",
+                        unknown_value=-1,
+                    ),
+                ),
+            ]
+        )
+        transformers.append((f"bin_{feature}", bin_pipe, [feature]))
+
+    nom_pipe = Pipeline(
+        [
+            ("imputer", SimpleImputer(strategy="most_frequent")),
+            (
+                "encoder",
+                OneHotEncoder(
+                    drop="first",
+                    handle_unknown="ignore",
+                    sparse_output=False,
+                ),
+            ),
+        ]
+    )
+    transformers.append(("nominal", nom_pipe, list(Config.NOMINAL_FEATURES)))
+
+    return ColumnTransformer(transformers=transformers, remainder="drop")
+
+
+def split_raw_data(
+    df: pd.DataFrame,
+) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, np.ndarray, np.ndarray, np.ndarray]:
+    """Split raw dataframe into train (70%), validation (15%), and test (15%) sets."""
+    raw_cols = Config.raw_feature_columns()
+    X_raw = df[raw_cols].copy()
+    y = df["Mental_Health_Risk"].values
+
+    X_train_val, X_test, y_train_val, y_test = train_test_split(
+        X_raw, y, test_size=Config.TEST_SIZE, random_state=Config.RANDOM_STATE
+    )
+    X_train, X_val, y_train, y_val = train_test_split(
+        X_train_val,
+        y_train_val,
+        test_size=Config.VAL_SIZE / (1 - Config.TEST_SIZE),
+        random_state=Config.RANDOM_STATE,
+    )
+    return X_train, X_val, X_test, y_train, y_val, y_test
+
 
 class DataProcessor:
-    """Handle all data loading, defaults tracking, and feature preprocessing."""
+    """Handle data loading, target creation, and leak-free feature preprocessing."""
 
     def __init__(self):
-        self.ordinal_encoders: Dict[str, OrdinalEncoder] = {}
-        self.nominal_encoder = None
+        self.column_transformer: ColumnTransformer | None = None
         self.nominal_columns: List[str] = []
+        self.feature_columns: List[str] = []
         self.feature_defaults: Dict[str, Any] = {}
         self.is_fitted = False
 
@@ -112,132 +207,86 @@ class DataProcessor:
         ).clip(0, 1)
         return df
 
-    def _compute_feature_defaults(self, df: pd.DataFrame) -> Dict[str, Any]:
-        """Compute training-set medians (numeric) and modes (categorical)."""
+    def _extract_defaults_from_transformer(
+        self, ct: ColumnTransformer
+    ) -> Dict[str, Any]:
+        """Extract training-split medians/modes directly from fitted SimpleImputers."""
         defaults: Dict[str, Any] = {}
-        for col in Config.NUMERIC_FEATURES:
-            if col in df.columns:
-                defaults[col] = float(df[col].median())
+        num_imputer: SimpleImputer = ct.named_transformers_["numeric"]
+        for col, stat in zip(Config.NUMERIC_FEATURES, num_imputer.statistics_):
+            defaults[col] = float(stat)
 
-        categorical_cols = (
-            list(Config.ORDINAL_MAPPINGS.keys())
-            + list(Config.NOMINAL_FEATURES)
-            + list(Config.BINARY_MAPPINGS.keys())
-        )
-        for col in categorical_cols:
-            if col in df.columns:
-                mode_series = df[col].mode(dropna=True)
-                if not mode_series.empty:
-                    defaults[col] = str(mode_series.iloc[0])
+        for feature in Config.ORDINAL_MAPPINGS:
+            pipe: Pipeline = ct.named_transformers_[f"ord_{feature}"]
+            defaults[feature] = str(pipe.named_steps["imputer"].statistics_[0])
+
+        for feature in Config.BINARY_MAPPINGS:
+            pipe = ct.named_transformers_[f"bin_{feature}"]
+            defaults[feature] = str(pipe.named_steps["imputer"].statistics_[0])
+
+        nom_pipe: Pipeline = ct.named_transformers_["nominal"]
+        for col, stat in zip(
+            Config.NOMINAL_FEATURES, nom_pipe.named_steps["imputer"].statistics_
+        ):
+            defaults[col] = str(stat)
+
         return defaults
 
-    def _handle_missing_values(self, df: pd.DataFrame, fit: bool = False) -> pd.DataFrame:
-        """Fill missing or absent columns using training-set medians/modes."""
-        df = df.copy()
-        if fit:
-            self.feature_defaults = self._compute_feature_defaults(df)
+    def _build_output_feature_names(self, ct: ColumnTransformer) -> List[str]:
+        """Construct clean ordered feature column names matching the ColumnTransformer."""
+        nom_encoder: OneHotEncoder = ct.named_transformers_["nominal"].named_steps[
+            "encoder"
+        ]
+        self.nominal_columns = list(
+            nom_encoder.get_feature_names_out(Config.NOMINAL_FEATURES)
+        )
+        return (
+            list(Config.NUMERIC_FEATURES)
+            + [f"{f}_encoded" for f in Config.ORDINAL_MAPPINGS]
+            + [f"{f}_encoded" for f in Config.BINARY_MAPPINGS]
+            + list(self.nominal_columns)
+        )
 
-        for col, default_val in self.feature_defaults.items():
-            if col not in df.columns:
-                df[col] = default_val
-            else:
-                df[col] = df[col].fillna(default_val)
-
-        # Fallback guards if called without prior feature_defaults
-        if "CGPA" in df.columns and df["CGPA"].isna().any():
-            df["CGPA"] = df["CGPA"].fillna(float(df["CGPA"].median()))
-        if "Substance_Use" in df.columns and df["Substance_Use"].isna().any():
-            df["Substance_Use"] = df["Substance_Use"].fillna("Never")
-        if "Relationship_Status" in df.columns and df["Relationship_Status"].isna().any():
-            mode_val = df["Relationship_Status"].mode(dropna=True)
-            df["Relationship_Status"] = df["Relationship_Status"].fillna(
-                mode_val.iloc[0] if not mode_val.empty else "Single"
-            )
-        return df
+    def _ensure_raw_columns(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Ensure all expected raw columns exist (missing columns filled with NaN/default)."""
+        df_aligned = df.copy()
+        for col in Config.raw_feature_columns():
+            if col not in df_aligned.columns:
+                df_aligned[col] = self.feature_defaults.get(col, np.nan)
+        return df_aligned[Config.raw_feature_columns()]
 
     def preprocess_features(self, df: pd.DataFrame, fit: bool = False) -> pd.DataFrame:
-        """Preprocess numeric, ordinal, nominal, and binary features."""
-        df = self._handle_missing_values(df, fit=fit)
+        """
+        Fit (on training data only) or transform raw features via ColumnTransformer.
+        """
+        df_raw = self._ensure_raw_columns(df)
 
-        # 1. Encode ordinal variables
-        for feature, categories in Config.ORDINAL_MAPPINGS.items():
-            if feature in df.columns:
-                if fit:
-                    encoder = OrdinalEncoder(
-                        categories=[categories],
-                        handle_unknown="use_encoded_value",
-                        unknown_value=-1,
-                    )
-                    df[[f"{feature}_encoded"]] = encoder.fit_transform(df[[feature]])
-                    self.ordinal_encoders[feature] = encoder
-                else:
-                    encoder = self.ordinal_encoders[feature]
-                    df[[f"{feature}_encoded"]] = encoder.transform(df[[feature]])
-
-        # 2. Encode nominal variables (one-hot matching training dummy columns)
         if fit:
-            df_encoded = pd.get_dummies(
-                df,
-                columns=Config.NOMINAL_FEATURES,
-                prefix=Config.NOMINAL_FEATURES,
-                drop_first=True,
-                dtype=int,
+            self.column_transformer = build_preprocessor()
+            arr = self.column_transformer.fit_transform(df_raw)
+            self.feature_defaults = self._extract_defaults_from_transformer(
+                self.column_transformer
             )
-            self.nominal_columns = [
-                col
-                for col in df_encoded.columns
-                if any(col.startswith(f"{feat}_") for feat in Config.NOMINAL_FEATURES)
-            ]
-            df = df_encoded
-        else:
-            # Build exact training dummy columns explicitly so single-row inference
-            # never suffers from drop_first=True dropping the only category present.
-            df_encoded = df.copy()
-            for col in self.nominal_columns:
-                matched_feat = next(
-                    (f for f in Config.NOMINAL_FEATURES if col.startswith(f"{f}_")),
-                    None,
-                )
-                if matched_feat is not None:
-                    category = col[len(matched_feat) + 1 :]
-                    df_encoded[col] = (
-                        df_encoded[matched_feat].astype(str) == category
-                    ).astype(int)
-                else:
-                    df_encoded[col] = 0
-            cols_to_drop = [c for c in Config.NOMINAL_FEATURES if c in df_encoded.columns]
-            if cols_to_drop:
-                df_encoded = df_encoded.drop(columns=cols_to_drop)
-            df = df_encoded
-
-        # 3. Encode binary variables
-        for feature, mapping in Config.BINARY_MAPPINGS.items():
-            if feature in df.columns:
-                default_code = mapping.get(self.feature_defaults.get(feature, "No"), 0)
-                df[f"{feature}_encoded"] = df[feature].map(mapping).fillna(default_code)
-
-        if fit:
+            self.feature_columns = self._build_output_feature_names(
+                self.column_transformer
+            )
             self.is_fitted = True
+        else:
+            if not self.is_fitted or self.column_transformer is None:
+                raise ValueError("DataProcessor must be fitted before transforming.")
+            arr = self.column_transformer.transform(df_raw)
 
-        return df
+        return pd.DataFrame(arr, columns=self.feature_columns, index=df.index)
 
     def get_feature_columns(self) -> List[str]:
-        """Get ordered list of feature columns for modeling."""
-        feature_cols = [
-            "Age",
-            "CGPA",
-            "Semester_Credit_Load",
-            "Financial_Stress",
-            "Sleep_Quality_encoded",
-            "Physical_Activity_encoded",
-            "Diet_Quality_encoded",
-            "Social_Support_encoded",
-            "Substance_Use_encoded",
-            "Counseling_Service_Use_encoded",
-            "Extracurricular_Involvement_encoded",
-            "Family_History_encoded",
-            "Chronic_Illness_encoded",
-        ]
+        """Get ordered list of modeled feature columns."""
+        if self.feature_columns:
+            return list(self.feature_columns)
+        feature_cols = (
+            list(Config.NUMERIC_FEATURES)
+            + [f"{f}_encoded" for f in Config.ORDINAL_MAPPINGS]
+            + [f"{f}_encoded" for f in Config.BINARY_MAPPINGS]
+        )
         if self.nominal_columns:
             feature_cols.extend(self.nominal_columns)
         return feature_cols
@@ -260,7 +309,9 @@ class MentalHealthPredictor:
         self.shap_explainer = None
 
     def train(self, df: pd.DataFrame, use_cross_validation: bool = True) -> Dict[str, Any]:
-        """Train the model on survey dataframe and return train/val/test metrics."""
+        """
+        Split raw data first, fit preprocessing on training split only, and train.
+        """
         print("\n" + "=" * 70)
         print("TRAINING MENTAL HEALTH RISK PREDICTOR")
         print("=" * 70)
@@ -268,26 +319,19 @@ class MentalHealthPredictor:
         df = self.processor.create_target_variable(df)
         print("✓ Created composite mental health risk score")
 
-        df_processed = self.processor.preprocess_features(df, fit=True)
-        print("✓ Preprocessed features")
+        X_train_raw, X_val_raw, X_test_raw, y_train, y_val, y_test = split_raw_data(df)
+
+        # Fit imputers and encoders strictly on X_train_raw
+        X_train_df = self.processor.preprocess_features(X_train_raw, fit=True)
+        X_val_df = self.processor.preprocess_features(X_val_raw, fit=False)
+        X_test_df = self.processor.preprocess_features(X_test_raw, fit=False)
 
         self.feature_columns = self.processor.get_feature_columns()
-        available_cols = [col for col in self.feature_columns if col in df_processed.columns]
-        self.feature_columns = available_cols
-        print(f"✓ Using {len(available_cols)} features")
+        print(f"✓ Preprocessed features (fit on train split only): {len(self.feature_columns)} columns")
 
-        X = df_processed[available_cols].values
-        y = df["Mental_Health_Risk"].values
-
-        X_train_val, X_test, y_train_val, y_test = train_test_split(
-            X, y, test_size=Config.TEST_SIZE, random_state=Config.RANDOM_STATE
-        )
-        X_train, X_val, y_train, y_val = train_test_split(
-            X_train_val,
-            y_train_val,
-            test_size=Config.VAL_SIZE / (1 - Config.TEST_SIZE),
-            random_state=Config.RANDOM_STATE,
-        )
+        X_train = X_train_df[self.feature_columns].values
+        X_val = X_val_df[self.feature_columns].values
+        X_test = X_test_df[self.feature_columns].values
 
         print("\nData Split:")
         print(f"  Training:   {len(X_train)} samples")
@@ -301,13 +345,28 @@ class MentalHealthPredictor:
 
         cv_scores = None
         if use_cross_validation:
-            print(f"\nRunning {Config.CV_FOLDS}-fold cross-validation...")
+            print(f"\nRunning {Config.CV_FOLDS}-fold leak-free cross-validation...")
             kfold = KFold(
                 n_splits=Config.CV_FOLDS, shuffle=True, random_state=Config.RANDOM_STATE
             )
+            cv_pipeline = Pipeline(
+                [
+                    ("prep", build_preprocessor()),
+                    (
+                        "model",
+                        RandomForestRegressor(
+                            n_estimators=Config.RF_N_ESTIMATORS,
+                            max_depth=Config.RF_MAX_DEPTH,
+                            min_samples_split=Config.RF_MIN_SAMPLES_SPLIT,
+                            random_state=Config.RANDOM_STATE,
+                            n_jobs=-1,
+                        ),
+                    ),
+                ]
+            )
             cv_scores = cross_val_score(
-                self.regressor,
-                X_train,
+                cv_pipeline,
+                X_train_raw,
                 y_train,
                 cv=kfold,
                 scoring="neg_mean_absolute_error",
@@ -332,7 +391,7 @@ class MentalHealthPredictor:
             "cv_mae_std": float(cv_scores.std()) if cv_scores is not None else None,
             "X_test": X_test,
             "y_test": y_test,
-            "available_columns": available_cols,
+            "available_columns": list(self.feature_columns),
         }
 
         if SHAP_AVAILABLE:
@@ -348,11 +407,10 @@ class MentalHealthPredictor:
             raise ValueError("Model must be trained before prediction")
 
         df_processed = self.processor.preprocess_features(df, fit=False)
-        available_cols = [col for col in self.feature_columns if col in df_processed.columns]
-        X = df_processed[available_cols].values
+        X = df_processed[self.feature_columns].values
 
         risk_scores = np.clip(self.regressor.predict(X), 0, 1)
-        feature_importance = self.get_feature_importance(available_cols)
+        feature_importance = self.get_feature_importance(self.feature_columns)
 
         shap_values = None
         if return_shap and SHAP_AVAILABLE and self.shap_explainer:
@@ -374,8 +432,8 @@ class MentalHealthPredictor:
             }
             if shap_values is not None:
                 result["shap_values"] = {
-                    available_cols[j]: float(shap_values[i, j])
-                    for j in range(len(available_cols))
+                    self.feature_columns[j]: float(shap_values[i, j])
+                    for j in range(len(self.feature_columns))
                 }
             results.append(result)
         return results
@@ -390,7 +448,7 @@ class MentalHealthPredictor:
     def _identify_top_factor(
         self, student_row: pd.Series | None, importance: Dict[str, float]
     ) -> str:
-        """Identify primary risk factor for a student row."""
+        """Identify primary risk factor using threshold rules (not per-row model attributions)."""
         if student_row is None:
             return list(importance.keys())[0]
 
