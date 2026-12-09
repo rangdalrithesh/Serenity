@@ -58,6 +58,8 @@ export const CheckinService = {
     return data as {
       final_score: number;
       top_contributing_factor: string;
+      risk_level?: string;
+      source?: 'random_forest' | 'heuristic';
     };
   },
   async stressTrend() {

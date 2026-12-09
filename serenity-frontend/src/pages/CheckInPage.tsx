@@ -6,17 +6,29 @@ import { CheckinService } from '../services/api';
 import { useAppStore } from '../store/useAppStore';
 import { useNavigate } from 'react-router-dom';
 
-type StepId = 'meme' | 'binge' | 'course' | 'relationship' | 'substance' | 'sleep' | 'social' | 'story';
+type StepId =
+  | 'meme'
+  | 'binge'
+  | 'course'
+  | 'relationship'
+  | 'substance'
+  | 'sleep'
+  | 'social'
+  | 'lifestyle'
+  | 'academics_profile'
+  | 'story';
 
 const steps: { id: StepId; label: string; emoji: string }[] = [
-  { id: 'meme',         label: 'Vibe check',   emoji: '👁️' },
-  { id: 'binge',        label: 'Binge arc',     emoji: '📺' },
-  { id: 'course',       label: 'Brain rot',     emoji: '📚' },
-  { id: 'relationship', label: 'Situationship', emoji: '💀' },
-  { id: 'substance',    label: 'Coping era',    emoji: '🍵' },
-  { id: 'sleep',        label: 'Sleep lore',    emoji: '😴' },
-  { id: 'social',       label: 'Main chars',    emoji: '🫂' },
-  { id: 'story',        label: 'Final boss',    emoji: '✍️' },
+  { id: 'meme',              label: 'Vibe check',   emoji: '👁️' },
+  { id: 'binge',             label: 'Binge arc',    emoji: '📺' },
+  { id: 'course',            label: 'Brain rot',    emoji: '📚' },
+  { id: 'relationship',      label: 'Situationship',emoji: '💀' },
+  { id: 'substance',         label: 'Coping era',   emoji: '🍵' },
+  { id: 'sleep',             label: 'Sleep lore',   emoji: '😴' },
+  { id: 'social',            label: 'Main chars',   emoji: '🫂' },
+  { id: 'lifestyle',         label: 'Body & bills', emoji: '🏃' },
+  { id: 'academics_profile', label: 'Student lore', emoji: '🎓' },
+  { id: 'story',             label: 'Final boss',   emoji: '✍️' },
 ];
 
 function sliderMood(val: number, max: number): string {
@@ -97,6 +109,12 @@ export function CheckInPage() {
   const [substanceUse, setSubstanceUse] = useState<string>('');
   const [sleepQuality, setSleepQuality] = useState(3);
   const [socialSupport, setSocialSupport] = useState(3);
+  const [financialStress, setFinancialStress] = useState(2);
+  const [physicalActivity, setPhysicalActivity] = useState<'low' | 'moderate' | 'high'>('moderate');
+  const [dietQuality, setDietQuality] = useState<'poor' | 'average' | 'good'>('average');
+  const [semesterCreditLoad, setSemesterCreditLoad] = useState(22);
+  const [cgpa, setCgpa] = useState(3.5);
+  const [age, setAge] = useState(22);
   const [narrative, setNarrative] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +135,12 @@ export function CheckInPage() {
         substance_use: substanceUse,
         sleep_quality: sleepQuality,
         social_support: socialSupport,
+        financial_stress: financialStress,
+        physical_activity: physicalActivity,
+        diet_quality: dietQuality,
+        semester_credit_load: semesterCreditLoad,
+        cgpa,
+        age,
         narrative_text: narrative,
       };
       setCheckinData({
@@ -324,6 +348,142 @@ export function CheckInPage() {
                   <span className="w-8 text-center text-sm font-bold text-sky-serenity">{socialSupport}</span>
                 </div>
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400 italic">→ {socialMood(socialSupport)}</p>
+              </div>
+            </Card>
+          )}
+
+          {step.id === 'lifestyle' && (
+            <Card title="🏃 body, fuel & bills check" subtitle="three real-world signals our ML model weighs heavily.">
+              <div className="space-y-5">
+                <div>
+                  <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                    physical activity this week?
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['low', 'moderate', 'high'] as const).map((level) => (
+                      <button
+                        key={level}
+                        type="button"
+                        onClick={() => setPhysicalActivity(level)}
+                        className={`rounded-xl border px-3 py-2 text-xs font-medium capitalize transition ${
+                          physicalActivity === level
+                            ? 'border-teal-serenity bg-teal-serenity/20 text-slate-900 dark:text-white ring-1 ring-teal-serenity'
+                            : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-500'
+                        }`}
+                      >
+                        {level}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                    diet quality lately?
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['poor', 'average', 'good'] as const).map((quality) => (
+                      <button
+                        key={quality}
+                        type="button"
+                        onClick={() => setDietQuality(quality)}
+                        className={`rounded-xl border px-3 py-2 text-xs font-medium capitalize transition ${
+                          dietQuality === quality
+                            ? 'border-lavender-serenity bg-lavender-serenity/20 text-slate-900 dark:text-white ring-1 ring-lavender-serenity'
+                            : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-500'
+                        }`}
+                      >
+                        {quality}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                    financial stress (0 = chill, 5 = heavy pressure)
+                  </p>
+                  <div className="flex items-center gap-4">
+                    <input
+                      type="range"
+                      min={0}
+                      max={5}
+                      step={1}
+                      value={financialStress}
+                      onChange={(e) => setFinancialStress(Number(e.target.value))}
+                      className="w-full accent-peach-serenity"
+                    />
+                    <span className="w-8 text-center text-sm font-bold text-peach-serenity">
+                      {financialStress}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {step.id === 'academics_profile' && (
+            <Card title="🎓 quick student context" subtitle="gives the Random Forest real baseline context instead of fixed defaults.">
+              <div className="space-y-5">
+                <div>
+                  <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                    semester credit load (15 – 29 credits)
+                  </p>
+                  <div className="flex items-center gap-4">
+                    <input
+                      type="range"
+                      min={15}
+                      max={29}
+                      step={1}
+                      value={semesterCreditLoad}
+                      onChange={(e) => setSemesterCreditLoad(Number(e.target.value))}
+                      className="w-full accent-sky-serenity"
+                    />
+                    <span className="w-10 text-center text-sm font-bold text-sky-serenity">
+                      {semesterCreditLoad}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                    current CGPA (0.0 – 4.0)
+                  </p>
+                  <div className="flex items-center gap-4">
+                    <input
+                      type="range"
+                      min={0}
+                      max={4}
+                      step={0.05}
+                      value={cgpa}
+                      onChange={(e) => setCgpa(Number(e.target.value))}
+                      className="w-full accent-lavender-serenity"
+                    />
+                    <span className="w-12 text-center text-sm font-bold text-lavender-serenity">
+                      {cgpa.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                    age (18 – 35)
+                  </p>
+                  <div className="flex items-center gap-4">
+                    <input
+                      type="range"
+                      min={18}
+                      max={35}
+                      step={1}
+                      value={age}
+                      onChange={(e) => setAge(Number(e.target.value))}
+                      className="w-full accent-teal-serenity"
+                    />
+                    <span className="w-10 text-center text-sm font-bold text-teal-serenity">
+                      {age}
+                    </span>
+                  </div>
+                </div>
               </div>
             </Card>
           )}

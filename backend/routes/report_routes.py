@@ -845,11 +845,10 @@ def export_pdf_report():
     total  = ov[3] or 0;  users = ov[4] or 0
     avg_sl = ss[0] or 0;  avg_so = ss[1] or 0
 
+    from services.ml_service import get_feature_importance
     fd = [
-        ("Course / Academics", 0.28), ("Binge / Control",  0.22),
-        ("Emotional Tone",     0.15), ("Relationship",     0.12),
-        ("Substance Use",      0.10), ("Sleep Quality",    0.08),
-        ("Social Support",     0.05),
+        (item["factor"], item["contribution"])
+        for item in get_feature_importance()[:7]
     ]
 
     period = "No data yet"

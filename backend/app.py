@@ -7,8 +7,12 @@ from typing import Any, Dict, List
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from werkzeug.security import check_password_hash, generate_password_hash
-from flask_cors import CORS
 from services.gemini_service import gemini_bp
+from services.ml_service import (
+  compute_heuristic_score,
+  get_feature_importance,
+  predict_stress,
+)
 
 from config import DB_PATH
 
@@ -52,6 +56,12 @@ def init_auth_schema() -> None:
       substance_use TEXT,
       sleep_quality INTEGER,
       social_support INTEGER,
+      financial_stress REAL,
+      physical_activity TEXT,
+      diet_quality TEXT,
+      semester_credit_load REAL,
+      cgpa REAL,
+      age REAL,
       stress_score REAL,
       top_factor TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -64,6 +74,12 @@ def init_auth_schema() -> None:
     ("substance_use", "TEXT"),
     ("sleep_quality", "INTEGER"),
     ("social_support", "INTEGER"),
+    ("financial_stress", "REAL"),
+    ("physical_activity", "TEXT"),
+    ("diet_quality", "TEXT"),
+    ("semester_credit_load", "REAL"),
+    ("cgpa", "REAL"),
+    ("age", "REAL"),
   ]:
     try:
       cur.execute(f"ALTER TABLE serenity_checkins ADD COLUMN {col} {typ}")
@@ -202,57 +218,18 @@ def create_app() -> Flask:
     sleep_quality: int = 3,
     social_support: int = 3,
   ) -> Dict[str, Any]:
-    """Heuristic 0–1 stress score and top factor using all check-in inputs."""
-    binge_norm = max(0, min(10, binge_episodes)) / 10.0
-    course_norm = max(0, min(10, course_stress)) / 10.0
-    mood_weight = {"soft": 0.25, "spiky": 0.55, "overwhelmed": 0.8}.get(meme_mood or "", 0.4)
-
-    rel_weight = {
-      "single": 0.2,
-      "in_relationship": 0.15,
-      "complicated": 0.5,
-      "prefer_not": 0.25,
-    }.get((relationship_status or "").strip(), 0.25)
-
-    substance_weight = {
-      "never": 0.1,
-      "rarely": 0.2,
-      "sometimes": 0.45,
-      "often": 0.7,
-    }.get((substance_use or "").strip().lower(), 0.25)
-
-    # sleep 1–5: 5 = best -> low stress (0.1), 1 = worst -> high (0.7)
-    sleep_val = max(1, min(5, sleep_quality or 3))
-    sleep_weight = 0.1 + (5 - sleep_val) * 0.15  # 0.1 to 0.7
-
-    # social 1–5: 5 = most support -> low (0.1), 1 = least -> high (0.5)
-    social_val = max(1, min(5, social_support or 3))
-    social_weight = 0.1 + (5 - social_val) * 0.1  # 0.1 to 0.5
-
-    # Weighted combination (sum of weights ≈ 1)
-    score = (
-      0.28 * course_norm
-      + 0.22 * binge_norm
-      + 0.15 * mood_weight
-      + 0.12 * rel_weight
-      + 0.10 * substance_weight
-      + 0.08 * sleep_weight
-      + 0.05 * social_weight
+    """Heuristic 0–1 stress score fallback delegating to ml_service."""
+    return compute_heuristic_score(
+      {
+        "binge_episodes": binge_episodes,
+        "course_stress": course_stress,
+        "meme_mood": meme_mood,
+        "relationship_status": relationship_status,
+        "substance_use": substance_use,
+        "sleep_quality": sleep_quality,
+        "social_support": social_support,
+      }
     )
-    score = max(0.0, min(1.0, score))
-
-    # Pick top factor by contribution
-    factors = [
-      (course_norm, "Course + academic load"),
-      (binge_norm, "Binge / loss-of-control moments"),
-      (mood_weight, "Overall emotional tone"),
-      (rel_weight, "Relationship / connection"),
-      (substance_weight, "Substance use patterns"),
-      (sleep_weight, "Sleep quality"),
-      (social_weight, "Social support"),
-    ]
-    top_factor = max(factors, key=lambda x: x[0])[1]
-    return {"final_score": score, "top_contributing_factor": top_factor}
 
   @app.post("/api/checkin")
   def checkin():
@@ -265,16 +242,14 @@ def create_app() -> Flask:
     substance_use = payload.get("substance_use") or ""
     sleep_quality = int(payload.get("sleep_quality") or 3)
     social_support = int(payload.get("social_support") or 3)
+    financial_stress = payload.get("financial_stress")
+    physical_activity = payload.get("physical_activity") or ""
+    diet_quality = payload.get("diet_quality") or ""
+    semester_credit_load = payload.get("semester_credit_load")
+    cgpa = payload.get("cgpa")
+    age = payload.get("age")
 
-    scores = _compute_stress_score(
-      binge_episodes,
-      course_stress,
-      meme_mood or "",
-      relationship_status=relationship_status,
-      substance_use=substance_use,
-      sleep_quality=sleep_quality,
-      social_support=social_support,
-    )
+    scores = predict_stress(payload)
 
     conn = get_db()
     cur = conn.cursor()
@@ -283,9 +258,11 @@ def create_app() -> Flask:
       INSERT INTO serenity_checkins (
         meme_mood, binge_episodes, course_stress, narrative_text,
         relationship_status, substance_use, sleep_quality, social_support,
+        financial_stress, physical_activity, diet_quality,
+        semester_credit_load, cgpa, age,
         stress_score, top_factor
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       """,
       (
         meme_mood,
@@ -296,6 +273,12 @@ def create_app() -> Flask:
         substance_use,
         sleep_quality,
         social_support,
+        float(financial_stress) if financial_stress not in (None, "") else None,
+        physical_activity,
+        diet_quality,
+        float(semester_credit_load) if semester_credit_load not in (None, "") else None,
+        float(cgpa) if cgpa not in (None, "") else None,
+        float(age) if age not in (None, "") else None,
         scores["final_score"],
         scores["top_contributing_factor"],
       ),
@@ -303,28 +286,20 @@ def create_app() -> Flask:
     conn.commit()
     conn.close()
 
-    return jsonify({"status": "ok"}), 201
+    return jsonify(
+      {
+        "status": "ok",
+        "final_score": scores["final_score"],
+        "top_contributing_factor": scores["top_contributing_factor"],
+        "risk_level": scores["risk_level"],
+        "source": scores["source"],
+      }
+    ), 201
 
   @app.post("/api/predict")
   def predict():
     payload = request.get_json(force=True) or {}
-    meme_mood = payload.get("meme_mood")
-    binge_episodes = int(payload.get("binge_episodes") or 0)
-    course_stress = int(payload.get("course_stress") or 0)
-    relationship_status = payload.get("relationship_status") or ""
-    substance_use = payload.get("substance_use") or ""
-    sleep_quality = int(payload.get("sleep_quality") or 3)
-    social_support = int(payload.get("social_support") or 3)
-
-    scores = _compute_stress_score(
-      binge_episodes,
-      course_stress,
-      meme_mood or "",
-      relationship_status=relationship_status,
-      substance_use=substance_use,
-      sleep_quality=sleep_quality,
-      social_support=social_support,
-    )
+    scores = predict_stress(payload)
     return jsonify(scores)
 
   # -----------------------------
@@ -383,18 +358,8 @@ def create_app() -> Flask:
 
   @app.get("/api/feature-importance")
   def feature_importance():
-    """Feature-importance style data for dashboard & therapist view."""
-    return jsonify(
-      [
-        {"factor": "Course / academics", "contribution": 0.28},
-        {"factor": "Binge / control", "contribution": 0.22},
-        {"factor": "Emotional tone", "contribution": 0.15},
-        {"factor": "Relationship / connection", "contribution": 0.12},
-        {"factor": "Substance use", "contribution": 0.10},
-        {"factor": "Sleep quality", "contribution": 0.08},
-        {"factor": "Social support", "contribution": 0.05},
-      ]
-    )
+    """Real grouped feature importance from the trained Random Forest model."""
+    return jsonify(get_feature_importance())
 
   @app.get("/api/checkin-breakdown")
   def checkin_breakdown():
