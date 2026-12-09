@@ -1,0 +1,765 @@
+{
+  "generated_at": "2026-12-09T09:47:21.752806+00:00",
+  "dataset": "students_mental_health_survey.csv",
+  "dataset_rows": 7022,
+  "split_sizes": {
+    "train": 4914,
+    "validation": 1054,
+    "test": 1054
+  },
+  "target_summary": {
+    "mean": 0.4653,
+    "std": 0.1838,
+    "test_mean": 0.4637,
+    "test_std": 0.1825
+  },
+  "models": [
+    {
+      "model": "Dummy (mean)",
+      "train": {
+        "mae": 0.1482,
+        "rmse": 0.1838,
+        "r2": 0.0
+      },
+      "cv": {
+        "mae_mean": 0.1483,
+        "mae_std": 0.0038,
+        "rmse_mean": 0.1838,
+        "r2_mean": -0.0019,
+        "fold_maes": [
+          0.1523,
+          0.1423,
+          0.1505,
+          0.1453,
+          0.1511
+        ]
+      },
+      "val": {
+        "mae": 0.1511,
+        "rmse": 0.1859,
+        "r2": -0.0013
+      },
+      "test": {
+        "mae": 0.1483,
+        "rmse": 0.1825,
+        "r2": -0.0001
+      },
+      "vs_mean_baseline": {
+        "cv_mae_improvement_pct": 0.0,
+        "cv_fold_mae_diff_mean": 0.0,
+        "cv_fold_mae_diff_std": 0.0,
+        "test_mae_diff": 0.0,
+        "test_mae_diff_bootstrap_ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "model": "Dummy (median)",
+      "train": {
+        "mae": 0.148,
+        "rmse": 0.1838,
+        "r2": -0.0008
+      },
+      "cv": {
+        "mae_mean": 0.148,
+        "mae_std": 0.0037,
+        "rmse_mean": 0.1838,
+        "r2_mean": -0.0021,
+        "fold_maes": [
+          0.1523,
+          0.1422,
+          0.1498,
+          0.1451,
+          0.1505
+        ]
+      },
+      "val": {
+        "mae": 0.1509,
+        "rmse": 0.1858,
+        "r2": -0.0
+      },
+      "test": {
+        "mae": 0.1483,
+        "rmse": 0.1825,
+        "r2": -0.0004
+      },
+      "vs_mean_baseline": {
+        "cv_mae_improvement_pct": 0.2,
+        "cv_fold_mae_diff_mean": 0.0003,
+        "cv_fold_mae_diff_std": 0.0003,
+        "test_mae_diff": 0.0001,
+        "test_mae_diff_bootstrap_ci95": [
+          -0.0002,
+          0.0004
+        ]
+      }
+    },
+    {
+      "model": "LinearRegression",
+      "train": {
+        "mae": 0.1444,
+        "rmse": 0.1795,
+        "r2": 0.0458
+      },
+      "cv": {
+        "mae_mean": 0.1452,
+        "mae_std": 0.0044,
+        "rmse_mean": 0.1804,
+        "r2_mean": 0.0346,
+        "fold_maes": [
+          0.1503,
+          0.138,
+          0.1479,
+          0.1426,
+          0.1474
+        ]
+      },
+      "val": {
+        "mae": 0.1491,
+        "rmse": 0.1838,
+        "r2": 0.0215
+      },
+      "test": {
+        "mae": 0.1477,
+        "rmse": 0.1798,
+        "r2": 0.0291
+      },
+      "vs_mean_baseline": {
+        "cv_mae_improvement_pct": 2.06,
+        "cv_fold_mae_diff_mean": 0.0031,
+        "cv_fold_mae_diff_std": 0.0008,
+        "test_mae_diff": 0.0006,
+        "test_mae_diff_bootstrap_ci95": [
+          -0.0015,
+          0.0031
+        ]
+      }
+    },
+    {
+      "model": "RidgeCV",
+      "train": {
+        "mae": 0.1445,
+        "rmse": 0.1795,
+        "r2": 0.0457
+      },
+      "cv": {
+        "mae_mean": 0.1452,
+        "mae_std": 0.0044,
+        "rmse_mean": 0.1804,
+        "r2_mean": 0.0346,
+        "fold_maes": [
+          0.1501,
+          0.138,
+          0.148,
+          0.1425,
+          0.1475
+        ]
+      },
+      "val": {
+        "mae": 0.149,
+        "rmse": 0.1836,
+        "r2": 0.0228
+      },
+      "test": {
+        "mae": 0.1476,
+        "rmse": 0.1798,
+        "r2": 0.0292
+      },
+      "vs_mean_baseline": {
+        "cv_mae_improvement_pct": 2.06,
+        "cv_fold_mae_diff_mean": 0.0031,
+        "cv_fold_mae_diff_std": 0.0008,
+        "test_mae_diff": 0.0007,
+        "test_mae_diff_bootstrap_ci95": [
+          -0.0013,
+          0.003
+        ]
+      }
+    },
+    {
+      "model": "LassoCV",
+      "train": {
+        "mae": 0.1445,
+        "rmse": 0.1796,
+        "r2": 0.0452
+      },
+      "cv": {
+        "mae_mean": 0.145,
+        "mae_std": 0.0045,
+        "rmse_mean": 0.1801,
+        "r2_mean": 0.0376,
+        "fold_maes": [
+          0.1501,
+          0.1378,
+          0.1477,
+          0.1421,
+          0.1475
+        ]
+      },
+      "val": {
+        "mae": 0.149,
+        "rmse": 0.1835,
+        "r2": 0.0243
+      },
+      "test": {
+        "mae": 0.1477,
+        "rmse": 0.1798,
+        "r2": 0.0292
+      },
+      "vs_mean_baseline": {
+        "cv_mae_improvement_pct": 2.19,
+        "cv_fold_mae_diff_mean": 0.0032,
+        "cv_fold_mae_diff_std": 0.0008,
+        "test_mae_diff": 0.0007,
+        "test_mae_diff_bootstrap_ci95": [
+          -0.0013,
+          0.0029
+        ]
+      }
+    },
+    {
+      "model": "RandomForest (current)",
+      "train": {
+        "mae": 0.0959,
+        "rmse": 0.1197,
+        "r2": 0.5757
+      },
+      "cv": {
+        "mae_mean": 0.1473,
+        "mae_std": 0.0031,
+        "rmse_mean": 0.183,
+        "r2_mean": 0.0064,
+        "fold_maes": [
+          0.1516,
+          0.1428,
+          0.1476,
+          0.145,
+          0.1494
+        ]
+      },
+      "val": {
+        "mae": 0.1525,
+        "rmse": 0.1869,
+        "r2": -0.0124
+      },
+      "test": {
+        "mae": 0.149,
+        "rmse": 0.1825,
+        "r2": -0.0006
+      },
+      "vs_mean_baseline": {
+        "cv_mae_improvement_pct": 0.69,
+        "cv_fold_mae_diff_mean": 0.001,
+        "cv_fold_mae_diff_std": 0.0012,
+        "test_mae_diff": -0.0007,
+        "test_mae_diff_bootstrap_ci95": [
+          -0.0036,
+          0.0023
+        ]
+      }
+    },
+    {
+      "model": "RandomForest (regularized)",
+      "train": {
+        "mae": 0.1401,
+        "rmse": 0.1742,
+        "r2": 0.1013
+      },
+      "cv": {
+        "mae_mean": 0.1453,
+        "mae_std": 0.0042,
+        "rmse_mean": 0.1804,
+        "r2_mean": 0.0345,
+        "fold_maes": [
+          0.1505,
+          0.1391,
+          0.1477,
+          0.1419,
+          0.1474
+        ]
+      },
+      "val": {
+        "mae": 0.1499,
+        "rmse": 0.1841,
+        "r2": 0.0173
+      },
+      "test": {
+        "mae": 0.1479,
+        "rmse": 0.1803,
+        "r2": 0.0233
+      },
+      "vs_mean_baseline": {
+        "cv_mae_improvement_pct": 2.0,
+        "cv_fold_mae_diff_mean": 0.003,
+        "cv_fold_mae_diff_std": 0.0006,
+        "test_mae_diff": 0.0004,
+        "test_mae_diff_bootstrap_ci95": [
+          -0.0018,
+          0.0028
+        ]
+      }
+    },
+    {
+      "model": "HistGradientBoosting",
+      "train": {
+        "mae": 0.1364,
+        "rmse": 0.1694,
+        "r2": 0.1501
+      },
+      "cv": {
+        "mae_mean": 0.1466,
+        "mae_std": 0.0034,
+        "rmse_mean": 0.1819,
+        "r2_mean": 0.0179,
+        "fold_maes": [
+          0.1513,
+          0.1419,
+          0.1482,
+          0.1435,
+          0.1482
+        ]
+      },
+      "val": {
+        "mae": 0.1508,
+        "rmse": 0.1858,
+        "r2": -0.0009
+      },
+      "test": {
+        "mae": 0.1483,
+        "rmse": 0.1815,
+        "r2": 0.0099
+      },
+      "vs_mean_baseline": {
+        "cv_mae_improvement_pct": 1.13,
+        "cv_fold_mae_diff_mean": 0.0017,
+        "cv_fold_mae_diff_std": 0.0009,
+        "test_mae_diff": 0.0,
+        "test_mae_diff_bootstrap_ci95": [
+          -0.0024,
+          0.0027
+        ]
+      }
+    }
+  ],
+  "best_non_dummy_model": "LassoCV",
+  "permutation_importance_test": {
+    "model": "LassoCV",
+    "metric": "neg_mean_absolute_error (higher = larger MAE increase when shuffled)",
+    "n_repeats": 10,
+    "features": [
+      {
+        "feature": "Course",
+        "importance_mean": 0.00284,
+        "importance_std": 0.00103
+      },
+      {
+        "feature": "Residence_Type",
+        "importance_mean": 9e-05,
+        "importance_std": 7e-05
+      },
+      {
+        "feature": "Diet_Quality",
+        "importance_mean": 7e-05,
+        "importance_std": 5e-05
+      },
+      {
+        "feature": "CGPA",
+        "importance_mean": 4e-05,
+        "importance_std": 3e-05
+      },
+      {
+        "feature": "Semester_Credit_Load",
+        "importance_mean": 3e-05,
+        "importance_std": 0.00013
+      },
+      {
+        "feature": "Social_Support",
+        "importance_mean": 2e-05,
+        "importance_std": 3e-05
+      },
+      {
+        "feature": "Financial_Stress",
+        "importance_mean": 1e-05,
+        "importance_std": 3e-05
+      },
+      {
+        "feature": "Age",
+        "importance_mean": 0.0,
+        "importance_std": 0.0
+      },
+      {
+        "feature": "Sleep_Quality",
+        "importance_mean": 0.0,
+        "importance_std": 0.0
+      },
+      {
+        "feature": "Physical_Activity",
+        "importance_mean": -0.0,
+        "importance_std": 2e-05
+      },
+      {
+        "feature": "Extracurricular_Involvement",
+        "importance_mean": 0.0,
+        "importance_std": 0.0
+      },
+      {
+        "feature": "Gender",
+        "importance_mean": 0.0,
+        "importance_std": 0.0
+      },
+      {
+        "feature": "Family_History",
+        "importance_mean": 0.0,
+        "importance_std": 0.0
+      },
+      {
+        "feature": "Chronic_Illness",
+        "importance_mean": 0.0,
+        "importance_std": 0.0
+      },
+      {
+        "feature": "Counseling_Service_Use",
+        "importance_mean": -1e-05,
+        "importance_std": 6e-05
+      },
+      {
+        "feature": "Substance_Use",
+        "importance_mean": -6e-05,
+        "importance_std": 5e-05
+      },
+      {
+        "feature": "Relationship_Status",
+        "importance_mean": -9e-05,
+        "importance_std": 4e-05
+      }
+    ]
+  },
+  "correlations": {
+    "sample_scope": "training_split (n=4914)",
+    "numeric": [
+      {
+        "feature": "Age",
+        "n": 4914,
+        "pearson_r": 0.0065,
+        "pearson_p": 0.6496,
+        "spearman_rho": -0.0022,
+        "spearman_p": 0.8757
+      },
+      {
+        "feature": "CGPA",
+        "n": 4904,
+        "pearson_r": -0.0051,
+        "pearson_p": 0.7221,
+        "spearman_rho": -0.0119,
+        "spearman_p": 0.406
+      },
+      {
+        "feature": "Semester_Credit_Load",
+        "n": 4914,
+        "pearson_r": 0.0229,
+        "pearson_p": 0.1083,
+        "spearman_rho": 0.0245,
+        "spearman_p": 0.0855
+      },
+      {
+        "feature": "Financial_Stress",
+        "n": 4914,
+        "pearson_r": -0.0112,
+        "pearson_p": 0.4327,
+        "spearman_rho": -0.013,
+        "spearman_p": 0.3621
+      }
+    ],
+    "categorical": [
+      {
+        "feature": "Sleep_Quality",
+        "category": "Average",
+        "count": 1895,
+        "target_mean": 0.467,
+        "target_std": 0.1864
+      },
+      {
+        "feature": "Sleep_Quality",
+        "category": "Good",
+        "count": 2514,
+        "target_mean": 0.4645,
+        "target_std": 0.1818
+      },
+      {
+        "feature": "Sleep_Quality",
+        "category": "Poor",
+        "count": 505,
+        "target_mean": 0.4625,
+        "target_std": 0.1836
+      },
+      {
+        "feature": "Physical_Activity",
+        "category": "High",
+        "count": 997,
+        "target_mean": 0.4709,
+        "target_std": 0.1861
+      },
+      {
+        "feature": "Physical_Activity",
+        "category": "Low",
+        "count": 1498,
+        "target_mean": 0.4627,
+        "target_std": 0.1851
+      },
+      {
+        "feature": "Physical_Activity",
+        "category": "Moderate",
+        "count": 2419,
+        "target_mean": 0.4646,
+        "target_std": 0.182
+      },
+      {
+        "feature": "Diet_Quality",
+        "category": "Average",
+        "count": 3001,
+        "target_mean": 0.4596,
+        "target_std": 0.1825
+      },
+      {
+        "feature": "Diet_Quality",
+        "category": "Good",
+        "count": 970,
+        "target_mean": 0.4774,
+        "target_std": 0.1822
+      },
+      {
+        "feature": "Diet_Quality",
+        "category": "Poor",
+        "count": 943,
+        "target_mean": 0.4711,
+        "target_std": 0.1886
+      },
+      {
+        "feature": "Social_Support",
+        "category": "High",
+        "count": 1496,
+        "target_mean": 0.4653,
+        "target_std": 0.1841
+      },
+      {
+        "feature": "Social_Support",
+        "category": "Low",
+        "count": 961,
+        "target_mean": 0.4749,
+        "target_std": 0.1864
+      },
+      {
+        "feature": "Social_Support",
+        "category": "Moderate",
+        "count": 2457,
+        "target_mean": 0.4615,
+        "target_std": 0.1825
+      },
+      {
+        "feature": "Substance_Use",
+        "category": "(Missing)",
+        "count": 12,
+        "target_mean": 0.4183,
+        "target_std": 0.1951
+      },
+      {
+        "feature": "Substance_Use",
+        "category": "Frequently",
+        "count": 283,
+        "target_mean": 0.4536,
+        "target_std": 0.1856
+      },
+      {
+        "feature": "Substance_Use",
+        "category": "Never",
+        "count": 4148,
+        "target_mean": 0.4661,
+        "target_std": 0.1837
+      },
+      {
+        "feature": "Substance_Use",
+        "category": "Occasionally",
+        "count": 471,
+        "target_mean": 0.4668,
+        "target_std": 0.1835
+      },
+      {
+        "feature": "Counseling_Service_Use",
+        "category": "Frequently",
+        "count": 484,
+        "target_mean": 0.4805,
+        "target_std": 0.1869
+      },
+      {
+        "feature": "Counseling_Service_Use",
+        "category": "Never",
+        "count": 2988,
+        "target_mean": 0.4641,
+        "target_std": 0.1827
+      },
+      {
+        "feature": "Counseling_Service_Use",
+        "category": "Occasionally",
+        "count": 1442,
+        "target_mean": 0.4626,
+        "target_std": 0.1849
+      },
+      {
+        "feature": "Extracurricular_Involvement",
+        "category": "High",
+        "count": 1011,
+        "target_mean": 0.4648,
+        "target_std": 0.1886
+      },
+      {
+        "feature": "Extracurricular_Involvement",
+        "category": "Low",
+        "count": 1501,
+        "target_mean": 0.4672,
+        "target_std": 0.1795
+      },
+      {
+        "feature": "Extracurricular_Involvement",
+        "category": "Moderate",
+        "count": 2402,
+        "target_mean": 0.4643,
+        "target_std": 0.1844
+      },
+      {
+        "feature": "Course",
+        "category": "Business",
+        "count": 506,
+        "target_mean": 0.4142,
+        "target_std": 0.1873
+      },
+      {
+        "feature": "Course",
+        "category": "Computer Science",
+        "count": 696,
+        "target_mean": 0.5178,
+        "target_std": 0.1777
+      },
+      {
+        "feature": "Course",
+        "category": "Engineering",
+        "count": 755,
+        "target_mean": 0.4167,
+        "target_std": 0.1786
+      },
+      {
+        "feature": "Course",
+        "category": "Law",
+        "count": 964,
+        "target_mean": 0.4928,
+        "target_std": 0.1758
+      },
+      {
+        "feature": "Course",
+        "category": "Medical",
+        "count": 1482,
+        "target_mean": 0.4808,
+        "target_std": 0.1821
+      },
+      {
+        "feature": "Course",
+        "category": "Others",
+        "count": 511,
+        "target_mean": 0.4193,
+        "target_std": 0.1779
+      },
+      {
+        "feature": "Gender",
+        "category": "Female",
+        "count": 2423,
+        "target_mean": 0.4645,
+        "target_std": 0.1823
+      },
+      {
+        "feature": "Gender",
+        "category": "Male",
+        "count": 2491,
+        "target_mean": 0.4661,
+        "target_std": 0.1853
+      },
+      {
+        "feature": "Relationship_Status",
+        "category": "In a Relationship",
+        "count": 1467,
+        "target_mean": 0.4637,
+        "target_std": 0.1829
+      },
+      {
+        "feature": "Relationship_Status",
+        "category": "Married",
+        "count": 951,
+        "target_mean": 0.4724,
+        "target_std": 0.1878
+      },
+      {
+        "feature": "Relationship_Status",
+        "category": "Single",
+        "count": 2496,
+        "target_mean": 0.4635,
+        "target_std": 0.1828
+      },
+      {
+        "feature": "Residence_Type",
+        "category": "Off-Campus",
+        "count": 1961,
+        "target_mean": 0.4674,
+        "target_std": 0.1866
+      },
+      {
+        "feature": "Residence_Type",
+        "category": "On-Campus",
+        "count": 1942,
+        "target_mean": 0.4612,
+        "target_std": 0.1804
+      },
+      {
+        "feature": "Residence_Type",
+        "category": "With Family",
+        "count": 1011,
+        "target_mean": 0.469,
+        "target_std": 0.1848
+      },
+      {
+        "feature": "Family_History",
+        "category": "No",
+        "count": 3407,
+        "target_mean": 0.4642,
+        "target_std": 0.1849
+      },
+      {
+        "feature": "Family_History",
+        "category": "Yes",
+        "count": 1507,
+        "target_mean": 0.4677,
+        "target_std": 0.1813
+      },
+      {
+        "feature": "Chronic_Illness",
+        "category": "No",
+        "count": 4663,
+        "target_mean": 0.465,
+        "target_std": 0.1839
+      },
+      {
+        "feature": "Chronic_Illness",
+        "category": "Yes",
+        "count": 251,
+        "target_mean": 0.4698,
+        "target_std": 0.1815
+      }
+    ]
+  },
+  "gating_rule": {
+    "min_cv_mae_improvement_ratio": 0.05,
+    "min_test_r2": 0.05,
+    "any_model_usable": false,
+    "random_forest_usable": false
+  },
+  "verdict": "no model beats the baseline; the data shows no usable signal for these features"
+}
