@@ -10,11 +10,9 @@ import { TherapistDashboardPage } from './pages/TherapistDashboardPage';
 import { GradientBackground } from './components/layout/GradientBackground';
 import { Navbar } from './components/layout/Navbar';
 import { Snowfall } from './components/visual/Snowfall';
-import { useAppStore } from './store/useAppStore';
 
 export default function App() {
   const location = useLocation();
-  const initialized = useAppStore((s) => s.initialized);
 
   return (
     <GradientBackground>

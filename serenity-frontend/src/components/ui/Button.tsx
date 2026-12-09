@@ -1,9 +1,9 @@
-import type { ButtonHTMLAttributes, PropsWithChildren } from 'react';
-import { motion } from 'framer-motion';
+import type { PropsWithChildren } from 'react';
+import { motion, type HTMLMotionProps } from 'framer-motion';
 import { twMerge } from 'tailwind-merge';
 
 type Props = PropsWithChildren<
-  ButtonHTMLAttributes<HTMLButtonElement> & {
+  Omit<HTMLMotionProps<'button'>, 'children'> & {
     variant?: 'primary' | 'secondary' | 'ghost';
     loading?: boolean;
   }
