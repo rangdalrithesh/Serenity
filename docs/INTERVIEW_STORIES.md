@@ -1,121 +1,148 @@
 # Serenity Interview Stories (STAR Format)
 
-Honest, plain-language engineering stories grounded directly in measured metrics and commits in this repository.
+### How I Worked
+This project is my student portfolio project. I made the product, methodology, and safety decisions, set the goals and acceptance criteria, and reviewed and verified every change; the code, refactoring, and scripts were implemented with an AI coding agent (Antigravity) working under my direction. Where something could not be independently verified (such as Render's internal dashboard build logs), I state that plainly.
 
 ---
 
-### Story 1: Discovering My ML Model Performed No Better Than Predicting the Mean (Baseline & Evidence-Based Gating)
+### Story 1: Discovering Our ML Model Had No Meaningful Out-of-Sample Signal (Baseline & Evidence-Based Gating)
 
-**Headline:** *I built a model evaluation harness that proved our Random Forest had zero out-of-sample predictive signal, so I gated it off behind an automatic fallback to a transparent heuristic.*
+**Headline:** *I directed an evaluation comparing our Random Forest against dummy and linear baselines, proved the dataset lacked meaningful predictive signal, and gated the ML path behind an automatic fallback to a transparent formula.*
 
-- **Situation:** In my student wellness web app (Serenity), a `RandomForestRegressor` trained on 7,022 student survey rows showed a training $R^2$ of `0.576`, which initially looked decent. However, its test MAE was `0.1490` and we had never compared it against a dummy baseline.
-- **Task:** I needed to check whether the model was learning real patterns or memorizing noise, and make sure the live app never served misleading predictions.
-- **Action:** I wrote `backend/ml/evaluate_models.py` comparing 8 models (`DummyRegressor` mean/median, `LinearRegression`, `RidgeCV`, `LassoCV`, regularized and current `RandomForest`, and `HistGradientBoosting`) using 5-fold CV and 1,000-sample bootstrap confidence intervals on the test MAE difference. Then I added `model_status.json` gating in `ml_service.py` (`c80af73`): the ML model only serves predictions if its CV MAE beats the mean baseline by at least 5% and test $R^2 > 0.05$.
-- **Result:** The mean baseline got test MAE `0.1483` (`R² = -0.0001`), while the Random Forest got `0.1490` (`R² = -0.0006`, bootstrap 95% CI `[-0.0036, +0.0023]`). Even the best model (`LassoCV`) only reached test $R^2 = 0.0292$. Because `usable` evaluated to `false`, the API now transparently routes to the weighted heuristic (`"source": "heuristic"`) and labels chart weights honestly.
+- **Situation:** In Serenity, a `RandomForestRegressor` trained on 7,022 student survey rows showed a training $R^2$ of `0.576`, which looked promising on paper, yet it had never been benchmarked against a constant baseline.
+- **Task:** I wanted to know whether the model actually learned generalizable stress signal or only memorized training noise, and ensure the live app never served misleading predictions.
+- **Action:** I directed the AI coding agent to build `backend/ml/evaluate_models.py` comparing 8 models (`DummyRegressor` mean and median, `LinearRegression`, `RidgeCV`, `LassoCV`, regularized and current `RandomForest`, and `HistGradientBoosting`) with 5-fold CV and 1,000-sample bootstrap 95% confidence intervals on test MAE differences (`016223a`). Based on those results, I had the agent add `backend/ml/model_status.json` gating (`c80af73`): the trained model only serves predictions when its CV MAE beats `Dummy (mean)` by $\ge 5\%$ and test $R^2 > 0.05$. I reviewed the report, gating threshold, and test outputs.
+- **Result:** `Dummy (mean)` achieved test MAE `0.1483` (`R² = -0.0001`), while `RandomForest (current)` got test MAE `0.1490` (`R² = -0.0006`, 95% BootCI `[-0.0036, +0.0023]`). The best candidate (`LassoCV`) reached test $R^2 = 0.0292$ (test MAE `0.1477`, 95% BootCI `[-0.0013, +0.0029]`) — small and not meaningfully above the baseline. Because `usable` evaluated to `false`, the API routes to the weighted heuristic (`"source": "heuristic"`).
 
-**Exact numbers:**
-- Before: `RandomForest (current)` Train MAE `0.0958`, Train $R^2$ `0.5759`, Test MAE `0.1490`, Test $R^2$ `-0.0002` (no baseline checked).
-- After: `Dummy (mean)` Test MAE `0.1483` vs. `RandomForest (current)` Test MAE `0.1490` (`R² = -0.0006`); `LassoCV` Test MAE `0.1477` (`R² = +0.0292`); gating set `usable: false`.
+**Exact numbers (`backend/ml/reports/model_evaluation.json` & `backend/ml/model_status.json`):**
+- Before: `RandomForest (current)` Train MAE `0.0958`, Train $R^2$ `0.5759`, Test MAE `0.1490`, Test $R^2$ `-0.0002` (pre-leakage-fix, no baseline checked).
+- After (`016223a` / `c80af73`): `Dummy (mean)` Test MAE `0.1483` vs. `RandomForest (current)` Test MAE `0.1490` (`R² = -0.0006`); `LassoCV` Test MAE `0.1477` (`R² = +0.0292`); `usable: false`.
 
 **Follow-up Q&A:**
 1. *Why not tune hyperparameters harder to beat the baseline?*
-   I checked Pearson/Spearman correlations and tried linear, regularized (`RidgeCV`, `LassoCV`), and tree-boosting models (`HistGradientBoosting`). Numeric correlations with the target were all around `-0.01` to `+0.02`, and every bootstrap CI crossed zero. You can't tune signal out of features that don't carry it.
-2. *Isn't throwing away ML a step backward?*
-   No—shipping a zero-signal model and calling it "AI prediction" is worse than using a simple, auditable formula. Keeping the pipeline gated behind `model_status.json` means if we later collect better longitudinal data, the model automatically activates once it earns its keep.
+   We checked Pearson/Spearman correlations on the training split (all numeric correlations between `-0.0051` and `+0.0229`) and tested linear, regularized (`RidgeCV`, `LassoCV`), and gradient-boosted (`HistGradientBoosting`) models. Every bootstrap 95% CI crossed zero, showing the limit is in the data rather than tuning.
+2. *Isn't falling back to a heuristic a step backward?*
+   No—shipping an overfit model that fails to beat a mean baseline while calling it an ML prediction is worse than using an explicit, auditable formula. Keeping `model_status.json` means a future model trained on better data can activate automatically only if it passes the bar.
+
+**Can I explain it?**
+- `backend/ml/evaluate_models.py`: `_build_candidate_models`, `_bootstrap_mae_diff_ci`, `run_evaluation`, `write_model_status`
+- `backend/ml/model_status.json`: `usable`, `rule` (`min_cv_mae_improvement_ratio: 0.05`, `min_test_r2: 0.05`)
+- `backend/services/ml_service.py`: `get_model_status`, `predict_stress`, `get_feature_importance`
 
 ---
 
 ### Story 2: Catching and Fixing Pre-Split Preprocessing Leakage
 
-**Headline:** *I found train-test data leakage where imputation medians and modes were computed before splitting, and refactored preprocessing into a leak-free `ColumnTransformer`.*
+**Headline:** *During a code review, we caught train-test data leakage from computing imputation statistics before splitting, and refactored preprocessing into a leak-free `ColumnTransformer`.*
 
-- **Situation:** While auditing `backend/ml/pipeline.py`, I noticed `MentalHealthPredictor.train()` called `preprocess_features(df, fit=True)` on all 7,022 survey rows before calling `train_test_split()`.
-- **Task:** Fix the preprocessing pipeline so validation and test splits stay strictly isolated, while keeping the saved artifact compatible with our inference service.
-- **Action:** In commit `dcb47ca`, I moved `split_raw_data(df)` ahead of preprocessing and replaced manual pandas fills with a scikit-learn `ColumnTransformer` (`SimpleImputer`, `OrdinalEncoder`, and `OneHotEncoder(drop="first")`) fitted solely on `X_train`. I also wrapped `ColumnTransformer` inside a `Pipeline` for 5-fold CV so each CV fold fits its own imputers, and wrote a pytest test (`test_imputers_fitted_on_training_split_only` in `726d1eb`) asserting that fitted imputer statistics equal the training split's median rather than the full dataset's median.
-- **Result:** Training-split defaults shifted cleanly (`CGPA` median from `3.50` to `3.49`, `Residence_Type` mode from `On-Campus` to `Off-Campus`), eliminating leakage and fixing a `pd.get_dummies(drop_first=True)` bug that previously zeroed out one-hot columns on single-row API predictions.
+- **Situation:** In `backend/ml/pipeline.py`, `MentalHealthPredictor.train()` originally ran `preprocess_features(df, fit=True)` on all 7,022 survey rows before calling `train_test_split()`.
+- **Task:** Isolate training, validation, and test splits strictly so no held-out distribution statistics leak into training or evaluation, while preserving artifact compatibility with `ml_service.py`.
+- **Action:** I directed the AI agent to move splitting ahead of preprocessing (`split_raw_data(df)`) and replace manual pandas fills with a scikit-learn `ColumnTransformer` (`SimpleImputer`, `OrdinalEncoder`, `OneHotEncoder(drop="first")`) fitted only on `X_train` and wrapped in a `Pipeline` for 5-fold CV (`dcb47ca`). I also required a pytest test (`test_imputers_fitted_on_training_split_only` in `726d1eb`) proving fitted imputer medians equal `X_train` medians rather than full-dataset medians, and reviewed the diff and test output.
+- **Result:** Training-split defaults shifted cleanly (`CGPA` median from `3.50` to `3.49`, `Residence_Type` mode from `On-Campus` to `Off-Campus`), eliminating leakage and fixing a `pd.get_dummies(drop_first=True)` bug that zeroed out nominal dummies on 1-row API calls.
 
 **Exact numbers:**
-- Before: Full-dataset `CGPA` median `3.50` and `Residence_Type` mode `On-Campus` leaked into `X_val` / `X_test`; single-row inference set `Relationship_Status_Single` to `0` instead of `1`.
-- After: Fitted imputer uses `X_train` median (`3.49`) and mode (`Off-Campus`); synthetic leakage test verified `fitted_median == train_median != full_median`; all 8 pytest tests pass.
+- Before: Full-dataset `CGPA` median `3.50` and `Residence_Type` mode `On-Campus` leaked into validation/test; single-row `Relationship_Status='Single'` encoded `Relationship_Status_Single` as `0`.
+- After (`dcb47ca`, `726d1eb`): Fitted imputer uses `X_train` median (`3.49`) and mode (`Off-Campus`); synthetic leakage test verified `fitted_cgpa_median == train_only_median != full_data_median`; all backend pytest cases pass.
 
 **Follow-up Q&A:**
 1. *Why did single-row `pd.get_dummies(drop_first=True)` fail?*
-   With one row, `drop_first=True` sees only one category in that row and drops it, leaving all dummy columns zero. Switching to a fitted `OneHotEncoder` fixes that completely.
-2. *Did fixing the leakage change the final test R²?*
-   Only slightly (`-0.0002` to `-0.0006`), because the underlying dataset signal was already near zero—which reinforced why we needed both fixes.
+   On a 1-row DataFrame, `drop_first=True` drops the only category present in that row, setting every dummy column to zero. Using a fitted `OneHotEncoder` fixes single-row transforms.
+2. *Did fixing the leakage change the model's test R²?*
+   Barely (`-0.0002` to `-0.0006` for `RandomForest (current)`), because the survey features had almost no signal to begin with—which confirmed why we needed both the pipeline fix and the baseline check.
+
+**Can I explain it?**
+- `backend/ml/pipeline.py`: `split_raw_data`, `build_preprocessor`, `DataProcessor.preprocess_features`, `MentalHealthPredictor.train`
+- `backend/tests/test_ml_service.py`: `test_imputers_fitted_on_training_split_only`, `test_every_parameter_mapping_and_clamping`
 
 ---
 
 ### Story 3: Uncovering an Unnoticed Production Fallback on Live Render
 
-**Headline:** *After deploying an ML backend update, live endpoint testing caught that production was silently falling back to the heuristic because the `.pkl` file wasn't being built on Render.*
+**Headline:** *Testing the live Render deployment after a push revealed that production had silently fallen back to the heuristic because the `.pkl` model file was absent.*
 
-- **Situation:** After pushing my initial ML integration (`e44c4d1`), all local unit tests and local browser checks passed with `"source": "random_forest"`. Because the 3.34 MB `.pkl` model was gitignored, `render.yaml` relied on `buildCommand` to train it during deployment.
-- **Task:** Verify that the live Render deployment (`https://serenity-rres.onrender.com`) actually served the updated endpoint behavior rather than assuming local passes meant production worked.
-- **Action:** I queried the live Render `/api/predict` and `/api/feature-importance` endpoints and saw `"source": "heuristic"` and 7 items instead of 17—meaning Render's dashboard build command hadn't executed `train_model.py`. In commit `00f3168`, I added `ensure_model_exists()` on Flask startup to train/save the artifact in ~1.5 seconds if missing, and later updated `render.yaml` to run both `train_model.py` and `evaluate_models.py` (`c80af73`).
-- **Result:** Re-checking live Render after deploy confirmed the startup path worked (`FI count: 17`, `"source": "random_forest"` before gating was enabled). Once Task 3's honest gating landed (`c80af73`), production intentionally switched to `"source": "heuristic"` via `model_status.json`, not by accident.
+- **Situation:** After pushing the initial ML integration (`e44c4d1`), local tests returned `"source": "random_forest"` and `17` grouped feature importances. Because the 3.34 MB `.pkl` artifact was gitignored, `render.yaml` relied on `buildCommand` to train it during deploy.
+- **Task:** Verify what the live production URL (`https://serenity-rres.onrender.com`) actually served instead of assuming local tests matched production.
+- **Action:** When we queried the live Render `/api/predict` and `/api/feature-importance` endpoints after `e44c4d1`, production returned `"source": "heuristic"` and `7` items instead of `17`—showing the `.pkl` file was missing in production (likely because Render's existing dashboard build command did not run `train_model.py`, though Render's build logs were not inspected, so the exact cause is unverified). To ensure the `.pkl` file is always built when missing and the survey CSV exists, I directed the agent to add `ensure_model_exists()` on Flask startup (`00f3168`), and later updated `render.yaml` to run both `train_model.py` and `evaluate_models.py` (`c80af73`).
+- **Result:** Re-checking `https://serenity-rres.onrender.com` after `00f3168` (observed during development; not re-verified against later commits) confirmed `/api/feature-importance` returned `17` items (`CGPA / academic standing: 0.2173`) and `/api/predict` returned `"source": "random_forest"`. Once `c80af73` added `model_status.json` gating (`usable: false`), intentional heuristic routing replaced accidental missing-file fallback.
 
-**Exact numbers:**
-- Before (`e44c4d1` on Render): `GET /api/feature-importance` returned `7` items; `POST /api/predict` returned `"source": "heuristic"` silently.
-- After (`00f3168` on Render): `GET /api/feature-importance` returned `17` items (`CGPA: 0.2173`); `POST /api/predict` returned `"source": "random_forest"`.
+**Exact numbers (observed during development on `e44c4d1` and `00f3168`, before later commits):**
+- On `e44c4d1` (Render live check): `/api/feature-importance` returned `7` items; `/api/predict` returned `"source": "heuristic"`.
+- On `00f3168` (Render live check): `/api/feature-importance` returned `17` items (`CGPA / academic standing: 0.2173`); `/api/predict` returned `"source": "random_forest"`.
 
 **Follow-up Q&A:**
-1. *Why didn't you just commit the `.pkl` file?*
-   Committing binary sklearn pickles bloats git history and breaks whenever scikit-learn versions differ between my Windows laptop and Render's Linux container. Generating it in the target environment avoids version-skew failures.
-2. *How do you prevent silent fallbacks in the future?*
-   Expose `"source"` in the API payload and verify the live deployed endpoint as part of done, not just localhost.
+1. *Why not just commit the `.pkl` file to git?*
+   Binary scikit-learn pickles bloat repo history and break across minor scikit-learn/Python version differences between Windows dev machines and Render's Linux environment.
+2. *How do you prevent silent fallbacks from going unnoticed?*
+   Expose `"source"` and `"kind"` in API responses and verify the live deployed endpoint directly, not only localhost.
+
+**Can I explain it?**
+- `backend/services/ml_service.py`: `ensure_model_exists`, `get_model`, `predict_stress`
+- `backend/app.py`: `create_app` calling `ensure_model_exists()`
+- `render.yaml`: `buildCommand` and `startCommand`
 
 ---
 
-### Story 4: Discovering Cartesian Row Multiplication in SQL Analytical Views
+### Story 4: Finding Cartesian Row Multiplication in SQL Analytical Views
 
-**Headline:** *Testing our SQLite schema with realistic longitudinal student records revealed a 4x row-multiplication bug in two database views.*
+**Headline:** *Writing an automated in-memory SQLite test proved that joining multiple 1-to-many tables in two schema views multiplied rows 4x for a single longitudinal student.*
 
-- **Situation:** Serenity's `students_mh_database_schema.sql` includes views `student_complete_profile` and `high_risk_students` that join `students` with multiple child tables (`mental_health_assessments`, `lifestyle_factors`, `social_factors`, `support_services`, `ml_predictions`). On the initial 7,022 single-snapshot rows, `COUNT(*) FROM student_complete_profile` equaled `7,022`, hiding any bug.
-- **Task:** Verify whether the views stay accurate if a student logs more than one assessment or prediction over time.
-- **Action:** On a temporary copy of `students_mental_health.db`, I inserted 1 additional assessment, 1 additional `support_services` row, and 2 `ml_predictions` rows for `student_id = 1`, then queried both views.
-- **Result:** Both `student_complete_profile` and `high_risk_students` returned **4 rows** for that single student (a $2 \times 2$ Cartesian join across child tables), proving any `AVG` or `COUNT` query on those views would overcount longitudinal users. I documented this in `docs/ENGINEERING_LOG.md` (`M-08`) and verified the live Flask app writes check-ins to `serenity_checkins` rather than querying those views.
+- **Situation:** `students_mh_database_schema.sql` defines `student_complete_profile` and `high_risk_students` by joining `students` with child tables (`mental_health_assessments`, `lifestyle_factors`, `social_factors`, `support_services`, `ml_predictions`). On the initial 7,022 single-snapshot records, `COUNT(*) FROM student_complete_profile` equaled `7,022`, hiding the join bug.
+- **Task:** Verify whether those views remain accurate when a student has multiple assessments or predictions across different dates.
+- **Action:** I directed the agent to write a reproducible pytest (`backend/tests/test_view_row_multiplication.py`) that builds an in-memory SQLite database from `students_mh_database_schema.sql`, verifies `1` row per view on a single snapshot for `student_id = 1`, inserts 1 extra assessment, 1 extra `support_services` row, and 1 extra `ml_predictions` row, and asserts the resulting view counts. I reviewed the SQL views and test results.
+- **Result:** Both `student_complete_profile` and `high_risk_students` multiplied `student_id = 1` from `1` row to **`4` rows** ($2 \times 2$ Cartesian join), proving aggregate queries over those views would double-count longitudinal users. We verified `backend/app.py` writes to `serenity_checkins` rather than querying those views, and logged the schema bug (`M-08`).
 
-**Exact numbers:**
-- Single-snapshot DB: `students` = `7,022`, `student_complete_profile` = `7,022` (1:1 masked the bug).
-- Multi-record test for `student_id=1` (2 assessments × 2 support/prediction rows): `student_complete_profile` = `4` rows, `high_risk_students` = `4` rows.
+**Exact numbers (`backend/tests/test_view_row_multiplication.py`):**
+- Single-snapshot rows for `student_id = 1`: `student_complete_profile = 1`, `high_risk_students = 1`.
+- Multi-record rows for `student_id = 1` (2 assessments, 2 `support_services`, 2 `ml_predictions`): `student_complete_profile = 4`, `high_risk_students = 4`.
 
 **Follow-up Q&A:**
-1. *How would you fix those SQL views if you used them in production?*
-   Join on `(student_id, date)` where tables share daily grain, or pre-aggregate each child table to its latest row using `ROW_NUMBER() OVER (PARTITION BY student_id ORDER BY created_at DESC) = 1` before joining.
-2. *Why didn't it break the live app?*
-   Because `backend/app.py` reads and writes a flat `serenity_checkins` table rather than the normalized survey views—which I verified directly in `app.py`.
+1. *How would you fix those views if the web app ever queried them?*
+   Join daily tables on `(student_id, date)` or pre-filter each 1-to-many child table to its latest record via `ROW_NUMBER() OVER (PARTITION BY student_id ORDER BY created_at DESC) = 1` before joining.
+2. *Why didn't this break the live app today?*
+   We confirmed `backend/app.py` stores and aggregates check-ins in a separate flat `serenity_checkins` table rather than reading those survey views.
+
+**Can I explain it?**
+- `students_mh_database_schema.sql`: `student_complete_profile` and `high_risk_students` `CREATE VIEW` definitions
+- `backend/tests/test_view_row_multiplication.py`: `TestSQLViewRowMultiplication.test_views_multiply_rows_for_multi_record_student`
+- `backend/app.py`: `serenity_checkins` queries in `stress_trend` and `checkin_breakdown`
 
 ---
 
-### Story 5: Replacing Misleading "AI Model" Copy with Honest UI & Safety Boundaries
+### Story 5: Replacing Overclaimed "AI Model" UI Copy with Honest Attribution and Safety Resources
 
-**Headline:** *When evaluation showed our ML model had no usable signal, I audited the frontend so users see the exact scoring method, chart type, and real crisis resources.*
+**Headline:** *After gating our ML model off, we audited the React frontend to replace misleading model copy with transparent formula attribution and verified crisis resources.*
 
-- **Situation:** Even after gating the Random Forest off on the backend, the React frontend still displayed labels like `"Behavioral vs narrative contributions based on the model"`, `"Model version: students_mh_ml_pipeline v1.0"`, and showed optional check-in sliders without explaining they didn't change the heuristic score.
-- **Task:** Align every frontend page (`CheckInPage`, `StoryPage`, `DashboardPage`, `TherapistDashboardPage`) with what the backend actually computes, and add clear non-clinical disclaimers and verified support resources.
-- **Action:** In commits `9b149e2` and `4113a04`, I wired the API's `"source"` and `"kind"` fields into the Zustand store and charts so the UI dynamically displays `"Score from a transparent weighted check-in formula"` and `"Scoring weights"` when `usable=false`, marked the 6 extra check-in fields as `"optional — saved to history only"`, and centralized support resources (Tele-MANAS `14416` / `1-800-891-4416`, `112`, and a `TODO_COLLEGE_COUNSELING_CONTACT` placeholder) in one config file (`supportResources.ts`).
-- **Result:** Users and counselors are no longer misled into thinking an unvalidated heuristic is an ML prediction, and the production `vite build` passes cleanly (`6.87s`).
+- **Situation:** Even with the backend gated to the weighted heuristic, the React UI still displayed subtitles like `"Behavioral vs narrative contributions based on the model"`, `"Model version: students_mh_ml_pipeline v1.0"`, showed 6 optional sliders without clarifying they didn't change the heuristic score, and later exposed a visible `TODO_COLLEGE_COUNSELING_CONTACT` placeholder (`4113a04`).
+- **Task:** Make the frontend completely honest about what drives each score, hide unfinished placeholders, fix pre-existing TypeScript errors hidden by skipping `tsc`, and surface clear non-clinical disclaimers.
+- **Action:** Under my direction and review, the agent wired `"source"` and `"kind"` into Zustand and the UI (`4113a04`), marked the 6 optional check-in steps as `"saved to history only"` (`9b149e2`), centralized support contacts (`Tele-MANAS` `14416` / `1-800-891-4416`, `112`) and added `getVisibleSupportResources()` to omit empty/`TODO` contacts with unit tests (`5d0a5dc`), and fixed all 6 pre-existing `tsc --noEmit` errors across `App.tsx`, `Button.tsx`, `LoginPage.tsx`, `RegisterPage.tsx`, and `api.ts` without `@ts-ignore` or `any` (`ff82937`).
+- **Result:** The UI accurately labels `"Score from a transparent weighted check-in formula"` and `"Scoring weights"`, renders zero `TODO` strings, and passes `npm run lint` (`tsc --noEmit` exit `0`), `npm run build` (`vite build` `6.55s`), and `supportResources.test.mjs` (`3/3` passed).
 
 **Exact numbers:**
-- Backend `/api/feature-importance` switched from 17 RF importances (`kind: "model_importance"`) to 7 explicit scoring weights (`kind: "scoring_weights"`, summing to `1.00`).
-- Frontend `vite build` succeeded in `6.87s`.
+- `/api/feature-importance` when gated: `7` explicit weights summing to `1.00` (`kind: "scoring_weights"`).
+- `tsc --noEmit`: `6` pre-existing errors reduced to `0` (`ff82937`); `supportResources.test.mjs`: `3/3` passed (`5d0a5dc`).
 
 **Follow-up Q&A:**
-1. *Why keep the 6 optional check-in fields in the UI if they don't affect the score?*
-   Only with explicit `"optional, saved to history only"` labeling—so users aren't misled, while the app still captures richer longitudinal check-ins if we later train on real user data.
-2. *Why put crisis numbers in a single config file?*
-   So numbers like the college counseling placeholder can be updated and re-verified in one place without hunting across React pages.
+1. *Why keep the 6 optional check-in inputs if they don't change today's score?*
+   Only with explicit `"optional — saved to your check-in history only"` labels so users are never misled, while preserving longitudinal check-in data if a validated model is trained later.
+2. *Why centralize helpline numbers in one config file?*
+   So campus contacts and helpline numbers can be updated and re-verified in a single location (`supportResources.ts`) without editing React components.
+
+**Can I explain it?**
+- `serenity-frontend/src/config/supportResources.ts`: `COLLEGE_COUNSELING_CONTACT`, `getVisibleSupportResources`, `scoreSourceLabel`
+- `serenity-frontend/src/components/ui/SupportDisclaimer.tsx` & `tests/supportResources.test.mjs`
+- `serenity-frontend/src/pages/DashboardPage.tsx`, `StoryPage.tsx`, `TherapistDashboardPage.tsx`, `CheckInPage.tsx`
+- `serenity-frontend/src/services/api.ts`: Axios v1 `config.headers.set(...)` fix; `Button.tsx`: `HTMLMotionProps<'button'>`
 
 ---
 
 ### What I Would Do Next
-1. **Collect longitudinal check-in data with validated labels:** Instead of training on a cross-sectional public CSV (`students_mental_health_survey.csv`) with zero correlation to daily check-ins, collect consented longitudinal check-ins paired with brief validated scales (e.g., PSS-4 or PHQ-2/GAD-2 with IRB/ethics oversight) and re-run `evaluate_models.py` before ever enabling ML scoring.
-2. **Fix the pre-existing `tsc --noEmit` errors in untouched frontend files** (`App.tsx`, `Button.tsx`, `LoginPage.tsx`, `RegisterPage.tsx`, `api.ts`) so `npm run lint` passes with exit code 0 instead of being skipped in build.
-3. **Fix the normalized SQL views (`student_complete_profile`, `high_risk_students`) and legacy `store_predictions()` (`0.85` placeholder)** if the normalized survey tables are ever connected to the web API.
+1. **Collect longitudinal check-in data with validated outcomes:** Replace the unverified cross-sectional survey CSV with consented student check-ins paired with brief validated scales (e.g., PSS-4 or PHQ-2/GAD-2 with proper oversight) and re-run `evaluate_models.py` before enabling ML predictions.
+2. **Add a real college counseling contact (if approved):** Populate `COLLEGE_COUNSELING_CONTACT` in `serenity-frontend/src/config/supportResources.ts` once verified.
+3. **Restore `tsc` in the frontend build script (if approved):** Confirm Vercel's Node/TypeScript environment and restore `"build": "tsc && vite build"` in `serenity-frontend/package.json`.
+4. **Fix the normalized SQL views & legacy `store_predictions()` (`0.85`)** if the normalized tables in `students_mh_database_schema.sql` are ever wired into the web backend.
 
 ### Honest Limitations
 - Serenity is a **student project** for self-reflection, **not** a clinical or diagnostic tool.
-- The public dataset (`students_mental_health_survey.csv`, 7,022 rows) is of unverified origin and shows essentially no predictive signal for the composite target (`LassoCV` best test $R^2 = 0.0292$; `RandomForest` test $R^2 = -0.0006$).
+- The public survey dataset (`students_mental_health_survey.csv`, 7,022 rows) is of unverified origin and shows no meaningful predictive signal (`LassoCV` best test $R^2 = 0.0292$; `RandomForest` test $R^2 = -0.0006$).
 - The active heuristic weights (`0.28 / 0.22 / 0.15 / 0.12 / 0.10 / 0.08 / 0.05`) are author-chosen product weights and are **not clinically validated**.
-- The college counseling contact in `serenity-frontend/src/config/supportResources.ts` is still a placeholder (`TODO_COLLEGE_COUNSELING_CONTACT`) awaiting a real campus contact, and helpline numbers must be re-verified periodically.
+- The college counseling row is currently hidden by default because no verified campus counseling contact has been configured yet, and helpline numbers must be re-verified periodically.
