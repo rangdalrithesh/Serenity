@@ -10,6 +10,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from services.gemini_service import gemini_bp
 from services.ml_service import (
   compute_heuristic_score,
+  ensure_model_exists,
   get_feature_importance,
   predict_stress,
 )
@@ -110,6 +111,7 @@ def create_app() -> Flask:
   CORS(app)
 
   init_auth_schema()
+  ensure_model_exists()
 
   # Simple health check
   @app.get("/api/health")

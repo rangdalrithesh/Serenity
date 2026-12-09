@@ -175,6 +175,25 @@ class TestMLService(unittest.TestCase):
             self.assertIn("factor", item)
             self.assertIn("contribution", item)
 
+    def test_ensure_model_exists_trains_when_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_model = Path(tmp) / "auto_trained.pkl"
+            # Missing dataset -> False
+            self.assertFalse(
+                ml_service.ensure_model_exists(
+                    model_path=tmp_model,
+                    dataset_path=Path(tmp) / "missing.csv",
+                )
+            )
+            # Present dataset -> True and creates model file
+            self.assertTrue(ml_service.ensure_model_exists(model_path=tmp_model))
+            self.assertTrue(tmp_model.exists())
+            res = ml_service.predict_stress(
+                {"sleep_quality": 4, "social_support": 4},
+                model_path=tmp_model,
+            )
+            self.assertEqual(res["source"], "random_forest")
+
 
 class TestFlaskAPI(unittest.TestCase):
     def setUp(self) -> None:

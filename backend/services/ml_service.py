@@ -67,6 +67,42 @@ def reset_model_cache() -> None:
     _load_attempted = False
 
 
+def ensure_model_exists(
+    model_path: Optional[Path] = None,
+    dataset_path: Optional[Path] = None,
+) -> bool:
+    """
+    Train and save the model artifact if missing and the survey CSV is present.
+
+    Useful on platforms like Render where a dashboard buildCommand may only run
+    `pip install -r backend/requirements.txt` without executing train_model.py.
+    """
+    target_model = Path(model_path) if model_path is not None else MODEL_PATH
+    if target_model.exists():
+        return True
+
+    target_csv = Path(dataset_path) if dataset_path is not None else Path(Config.DATASET_PATH)
+    if not target_csv.exists():
+        logger.warning(
+            "Model %s and dataset %s not found; heuristic fallback will be used.",
+            target_model,
+            target_csv,
+        )
+        return False
+
+    try:
+        logger.info("Model artifact missing at %s; training from %s...", target_model, target_csv)
+        predictor = MentalHealthPredictor()
+        df = predictor.processor.load_csv(str(target_csv))
+        predictor.train(df, use_cross_validation=False)
+        predictor.save(str(target_model), compress=3)
+        reset_model_cache()
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Auto-training on startup failed (%s); heuristic fallback will be used.", exc)
+        return False
+
+
 def get_model(model_path: Optional[Path] = None) -> Optional[MentalHealthPredictor]:
     """Lazily load and cache the trained MentalHealthPredictor."""
     global _predictor, _load_attempted
