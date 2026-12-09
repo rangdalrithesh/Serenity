@@ -52,57 +52,61 @@
 
 ---
 
-### Machine Learning Model & Integration
+### Machine Learning Model, Evaluation & Limitations
 
-> **Disclaimer:** Serenity is a student project created for wellness awareness and educational purposes. It is **not** a clinical or medical diagnostic tool and should not be used to make healthcare decisions.
+> **Disclaimer:** Serenity is a student project built for wellness awareness and educational purposes. It uses a public student mental health survey dataset of unverified origin, is **not** a clinical or diagnostic tool, and does not replace professional care.
 
-#### Training & Regenerating the Model
-The trained model artifact (`backend/ml/student_mh_model.pkl`, ~3.34 MB compressed) is excluded from git via `backend/.gitignore`. To train and regenerate it locally (from the repository root):
+#### Training & Evaluation Commands
+The trained `.pkl` artifact (`backend/ml/student_mh_model.pkl`) is excluded from git via `backend/.gitignore`. To train, evaluate all candidate models, and regenerate `backend/ml/model_status.json` and `backend/ml/reports/model_evaluation.*`:
 
 ```bash
 cd backend
 pip install -r requirements.txt
+pip install -r requirements-dev.txt
 cd ..
 python backend/ml/train_model.py
+python backend/ml/evaluate_models.py
+pytest backend/tests -v
 ```
 
-On Render (`render.yaml`), `buildCommand` runs `pip install -r backend/requirements.txt && python backend/ml/train_model.py` automatically.
+On Render (`render.yaml`), `buildCommand` runs `pip install -r backend/requirements.txt && python backend/ml/train_model.py && python backend/ml/evaluate_models.py` so `model_status.json` exists before startup.
 
-**Observed Evaluation Metrics** (`students_mental_health_survey.csv`, 7,022 rows; 4,914 train / 1,054 val / 1,054 test):
-- **Train:** MAE `0.0958`, RMSE `0.1197`, R² `0.5759`
-- **Validation:** MAE `0.1525`, RMSE `0.1869`, R² `-0.0127`
-- **5-Fold Cross-Validation:** MAE `0.1473` (`+/- 0.0031`)
-- **Test:** MAE `0.1490`, RMSE `0.1825`, R² `-0.0002`
+---
 
-#### Check-In to Model Feature Mapping
-`backend/services/ml_service.py` maps the check-in payload to the 17 survey features expected by `MentalHealthPredictor`:
+#### Evaluation and Limitations
 
-| Check-In Input | Model Feature | Mapping |
-|---|---|---|
-| `sleep_quality` (`1–5`) | `Sleep_Quality` | `1–2` → `Poor`, `3` → `Average`, `4–5` → `Good` |
-| `social_support` (`1–5`) | `Social_Support` | `1–2` → `Low`, `3` → `Moderate`, `4–5` → `High` |
-| `substance_use` | `Substance_Use` | `never` → `Never`, `rarely` / `sometimes` → `Occasionally`, `often` → `Frequently` |
-| `relationship_status` | `Relationship_Status` | `single` → `Single`, `in_relationship` → `In a Relationship`, `married` → `Married`; `complicated` / `prefer_not` → training mode (`Single`) |
-| `financial_stress` (`0–5`) | `Financial_Stress` | Clamped numeric `0–5` (training median `2.0` if omitted) |
-| `physical_activity` | `Physical_Activity` | `low` / `moderate` / `high` → `Low` / `Moderate` / `High` |
-| `diet_quality` | `Diet_Quality` | `poor` / `average` / `good` → `Poor` / `Average` / `Good` |
-| `semester_credit_load` | `Semester_Credit_Load` | Clamped numeric `1–35` (training median `22.0` if omitted) |
-| `cgpa` (`0.0–4.0`) | `CGPA` | Clamped float `0.0–4.0` (training median `3.5` if omitted) |
-| `age` | `Age` | Clamped numeric `16–60` (training median `22.0` if omitted) |
+All preprocessing (`ColumnTransformer` median/mode `SimpleImputer`, `OrdinalEncoder`, `OneHotEncoder`) is fitted strictly on the 70% training split (`n=4,914`) and inside each CV fold before evaluating on validation (`n=1,054`) and test (`n=1,054`) splits (`students_mental_health_survey.csv`, 7,022 rows; target mean `0.4653`, std `0.1838`).
 
-- **Unmapped subjective inputs (`course_stress`, `binge_episodes`, `meme_mood`):** These are intentionally **not** forced onto unrelated survey columns (such as `Financial_Stress` or `Semester_Credit_Load`). They are still stored in `serenity_checkins` and used if the weighted heuristic fallback runs.
-- **Uncollected survey columns** (`Gender`, `Course`, `Residence_Type`, `Counseling_Service_Use`, `Extracurricular_Involvement`, `Family_History`, `Chronic_Illness`) use training-set medians/modes saved inside the model artifact.
-- **Fallback behavior:** If `backend/ml/student_mh_model.pkl` is missing or fails to load/predict, `ml_service.py` logs a warning and falls back to the weighted heuristic (`"source": "heuristic"` instead of `"random_forest"`).
-- **Feature importance (`GET /api/feature-importance`):** Returns real `regressor.feature_importances_` aggregated by parent feature (summing one-hot columns for nominal features), sorted descending.
+| Model | Train MAE | Train R² | 5-Fold CV MAE (± std) | Test MAE | Test RMSE | Test R² | Test MAE Diff vs Mean [95% Boot CI] |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `Dummy (mean)` | 0.1482 | 0.0000 | 0.1483 (±0.0038) | 0.1483 | 0.1825 | -0.0001 | +0.0000 [+0.0000, +0.0000] |
+| `Dummy (median)` | 0.1480 | -0.0008 | 0.1480 (±0.0037) | 0.1483 | 0.1825 | -0.0004 | +0.0001 [-0.0002, +0.0004] |
+| `LinearRegression` | 0.1444 | 0.0458 | 0.1452 (±0.0044) | 0.1477 | 0.1798 | +0.0291 | +0.0006 [-0.0015, +0.0031] |
+| `RidgeCV` | 0.1445 | 0.0457 | 0.1452 (±0.0044) | 0.1476 | 0.1798 | +0.0292 | +0.0007 [-0.0013, +0.0030] |
+| `LassoCV` | 0.1445 | 0.0452 | 0.1450 (±0.0045) | 0.1477 | 0.1798 | +0.0292 | +0.0007 [-0.0013, +0.0029] |
+| `RandomForest (current)` | 0.0959 | 0.5757 | 0.1473 (±0.0031) | 0.1490 | 0.1825 | -0.0006 | -0.0007 [-0.0036, +0.0023] |
+| `RandomForest (regularized)` | 0.1401 | 0.1013 | 0.1453 (±0.0042) | 0.1479 | 0.1803 | +0.0233 | +0.0004 [-0.0018, +0.0028] |
+| `HistGradientBoosting` | 0.1364 | 0.1501 | 0.1466 (±0.0034) | 0.1483 | 0.1815 | +0.0099 | +0.0000 [-0.0024, +0.0027] |
 
-#### Known Limitations
-1. **Weak dataset signal (near-zero test R²):** On `students_mental_health_survey.csv`, the input features have very weak linear/tree correlation with the composite target (`test_r2 = -0.0002`, `test_mae = 0.1490`), so the Random Forest overfits training splits (`train_r2 = 0.5759`) and predicts close to the dataset mean (~0.40–0.52) on unseen inputs.
-2. **Survey vs. daily check-in mismatch:** The survey captures cross-sectional demographics/habits (`Course`, `Gender`, `Residence_Type`, `Family_History`, etc.) rather than acute daily mood (`meme_mood`, `binge_episodes`, `course_stress`).
-3. **Impurity importance bias:** Random Forest impurity-based feature importance favors continuous/high-cardinality variables (`CGPA`, `Age`, `Semester_Credit_Load`) over low-cardinality categoricals.
+- **Verdict:** **no model beats the baseline; the data shows no usable signal for these features.** Every bootstrap 95% CI on test MAE difference crosses zero, and numeric feature correlations on the training split are near zero (`Age r=+0.0065`, `CGPA r=-0.0051`, `Semester_Credit_Load r=+0.0229`, `Financial_Stress r=-0.0112`).
 
-#### Running Tests
-```bash
-python -m unittest discover -s backend/tests -v
-```
+#### How the Scoring Source Is Chosen
+`backend/ml/model_status.json` enforces an explicit gating rule: the trained model is marked `"usable": true` **only** if its 5-fold CV MAE improves over `Dummy (mean)` by at least **5%** AND its test $R^2 > 0.05$.
+- Because the current dataset does not pass this bar (`usable: false`), `backend/services/ml_service.py` automatically routes `/api/predict` and `/api/checkin` to `compute_heuristic_score()` (`"source": "heuristic"`), and `/api/feature-importance` returns the heuristic's scoring weights with `"kind": "scoring_weights"`.
+- If a future dataset/model passes the gating rule (`usable: true`), `ml_service.py` routes to `"source": "random_forest"` and `"kind": "model_importance"`.
+
+#### What Each Check-In Input Does
+When `source` is `"heuristic"`, the 0–1 score is computed from `HEURISTIC_WEIGHTS` in `backend/services/ml_service.py` (author-chosen weights, **not clinically validated**):
+- `course_stress` (0–10, weight `0.28`): academic workload/deadline strain
+- `binge_episodes` (0–10, weight `0.22`): loss-of-control eating episodes
+- `meme_mood` (`calm`/`soft`/`spiky`/`overwhelmed`, weight `0.15`): self-reported emotional tone
+- `relationship_status` (`single`/`in_relationship`/`complicated`/`prefer_not`, weight `0.12`): interpersonal support/strain context
+- `substance_use` (`never`/`rarely`/`sometimes`/`often`, weight `0.10`): substance coping frequency
+- `sleep_quality` (1–5, weight `0.08`): recent sleep quality
+- `social_support` (1–5, weight `0.05`): perceived support network
+- **Optional history-only fields (`physical_activity`, `diet_quality`, `financial_stress`, `semester_credit_load`, `cgpa` [0–4 scale], `age`):** clearly labeled as optional in `CheckInPage.tsx`, persisted to SQLite (`serenity_checkins`), and **do not affect the heuristic score yet** (kept available for future modeling if a validated dataset is added).
+
+#### Support Resources & Helpline Configuration
+All helpline numbers and the college counseling placeholder (`TODO_COLLEGE_COUNSELING_CONTACT`) live in one frontend config file: `serenity-frontend/src/config/supportResources.ts`. **Helpline numbers should be re-verified periodically.**
 
 
