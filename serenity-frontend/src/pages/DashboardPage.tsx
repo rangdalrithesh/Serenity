@@ -16,31 +16,15 @@ import {
 } from "recharts";
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
+import { SupportDisclaimer } from '../components/ui/SupportDisclaimer';
 import { StressGauge } from '../components/visual/StressGauge';
+import { scoreSourceLabel } from '../config/supportResources';
 import { CheckinService } from '../services/api';
 import { useAppStore } from '../store/useAppStore';
 import { Link } from 'react-router-dom';
 
-const quotes = [
-  'You are allowed to be a work in progress and a person worthy of gentleness at the same time.',
-  'Small pauses count. Even a single slow breath is a tiny act of care.',
-  'Awareness is not about fixing yourself; it is about meeting yourself where you are.',
-  'Your pace is still valid, even when the world feels fast.',
-];
-
-function todayIndex() {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), 0, 0);
-  const diff =
-    now.getTime() -
-    start.getTime() +
-    (start.getTimezoneOffset() - now.getTimezoneOffset()) * 60 * 1000;
-  const day = Math.floor(diff / (1000 * 60 * 60 * 24));
-  return day % quotes.length;
-}
-
 export function DashboardPage() {
-  const { user, stressScore, featureImportance, setFeatureImportance } = useAppStore();
+  const { user, stressScore, stressSource, featureImportance, setFeatureImportance } = useAppStore();
   const [trend, setTrend] = useState<Array<{ date: string; score: number }>>([]);
   const [breakdown, setBreakdown] = useState<{
     by_relationship: Array<{ name: string; count: number }>;
@@ -75,7 +59,7 @@ export function DashboardPage() {
     [featureImportance],
   );
 
-  const quote = quotes[todayIndex()];
+  const factorKind = featureImportance[0]?.kind ?? 'scoring_weights';
 
   const avgSleep = breakdown?.avg_sleep ?? 3;
   const avgSocial = breakdown?.avg_social ?? 3;
@@ -143,11 +127,16 @@ export function DashboardPage() {
         {/* Stress gauge */}
         <Card
           title="Current stress awareness score"
-          subtitle="Based on your most recent check-in."
+          subtitle="Check-in score estimate from your most recent entry."
           className="flex flex-col items-center justify-center"
         >
           {typeof stressScore === 'number' ? (
-            <StressGauge value={stressScore} />
+            <div className="flex flex-col items-center gap-2">
+              <StressGauge value={stressScore} />
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
+                {scoreSourceLabel(stressSource)}
+              </p>
+            </div>
           ) : (
             <p className={emptyText}>
               No score yet. Try completing your first check-in to see this gauge come to life.
@@ -296,7 +285,11 @@ export function DashboardPage() {
 
         <Card
           title="What seems to matter most?"
-          subtitle="Behavioral vs narrative contributions based on the model."
+          subtitle={
+            factorKind === 'model_importance'
+              ? 'Estimated feature importance from the trained model.'
+              : 'Scoring weights from the transparent check-in formula.'
+          }
         >
           {featureImportance.length ? (
             <ResponsiveContainer width="100%" height={180}>
@@ -414,20 +407,8 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      {/* Footer reminder */}
-      <motion.div
-        className="relative mt-2 flex items-center justify-between rounded-2xl bg-slate-100 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/50 px-4 py-3 text-[11px] text-slate-600 dark:text-slate-300 shadow-soft"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3, duration: 0.5 }}
-      >
-        <span>
-          Reminder: SERENITY visualizes patterns but does not diagnose or replace professional help.
-        </span>
-        <Link to="/">
-          <img src="/serenity_logo_white.png" alt="Serenity" className="h-8 w-auto object-contain" />
-        </Link>
-      </motion.div>
+      {/* Persistent disclaimer & support resources */}
+      <SupportDisclaimer />
     </motion.div>
   );
 }

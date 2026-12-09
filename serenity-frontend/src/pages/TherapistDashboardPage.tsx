@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
+import { SupportDisclaimer } from '../components/ui/SupportDisclaimer';
 import { CheckinService } from '../services/api';
 
 type AggregatedPoint = {
@@ -25,9 +26,23 @@ type AggregatedPoint = {
 export function TherapistDashboardPage() {
   const [trend, setTrend] = useState<AggregatedPoint[]>([]);
   const [featureImportance, setFeatureImportance] = useState<
-    Array<{ factor: string; contribution: number }>
+    Array<{
+      factor: string;
+      contribution: number;
+      kind?: 'scoring_weights' | 'model_importance';
+    }>
   >([]);
   const [exporting, setExporting] = useState(false);
+
+  const factorKind = featureImportance[0]?.kind ?? 'scoring_weights';
+  const factorChartTitle =
+    factorKind === 'model_importance'
+      ? 'Model feature importance'
+      : 'Scoring weights';
+  const factorChartSubtitle =
+    factorKind === 'model_importance'
+      ? 'Estimated feature importance from the trained model.'
+      : 'Relative weights used by the transparent check-in scoring formula.';
 
   useEffect(() => {
     CheckinService.stressTrend()
@@ -99,9 +114,13 @@ export function TherapistDashboardPage() {
         <div className="flex flex-col items-end gap-2 text-xs text-slate-600 dark:text-slate-200/80">
           <div>
             <span className="font-semibold text-slate-800 dark:text-slate-200">
-              Model version:
+              Scoring method:
             </span>{' '}
-            <span>students_mh_ml_pipeline v1.0</span>
+            <span>
+              {factorKind === 'model_importance'
+                ? 'Trained model (students_mh_ml_pipeline v1.0)'
+                : 'Weighted check-in formula'}
+            </span>
           </div>
           <Button
             type="button"
@@ -170,8 +189,8 @@ export function TherapistDashboardPage() {
         </Card>
 
         <Card
-          title="Feature importance snapshot"
-          subtitle="Helps interpret which patterns the model weighs most heavily."
+          title={factorChartTitle}
+          subtitle={factorChartSubtitle}
           className="h-64"
         >
           {featureImportance.length ? (
@@ -212,7 +231,7 @@ export function TherapistDashboardPage() {
                 />
                 <Bar
                   dataKey="contribution"
-                  name="Relative contribution"
+                  name={factorChartTitle}
                   radius={[8, 8, 0, 0]}
                   fill="url(#serenityGradientExplain)"
                 />
@@ -233,9 +252,7 @@ export function TherapistDashboardPage() {
             </ResponsiveContainer>
           ) : (
             <p className="text-xs text-slate-500 dark:text-slate-200/80">
-              As the model accumulates more data, you&apos;ll see which
-              categories (behavioral, narrative, academic) influence scores most
-              strongly.
+              Once check-ins load, this chart shows the {factorChartTitle.toLowerCase()} used to estimate check-in scores.
             </p>
           )}
         </Card>
@@ -243,15 +260,15 @@ export function TherapistDashboardPage() {
 
       {/* ── Explainability notes ────────────────────────────────────────── */}
       <Card
-        title="Explainability notes"
-        subtitle="Guidelines for communicating model outputs ethically."
+        title="Interpretation notes"
+        subtitle="Guidelines for communicating check-in estimates responsibly."
       >
         <ul className="list-disc space-y-1 pl-5 text-[11px] text-slate-600 dark:text-slate-200/85">
           <li>
-            Use scores as conversation starters, not labels or diagnostic tools.
+            Use check-in scores as conversation starters, not labels or diagnostic tools.
           </li>
           <li>
-            Combine model outputs with your clinical judgement and the
+            Combine score estimates with your clinical judgement and the
             student&apos;s own narrative.
           </li>
           <li>
@@ -259,11 +276,12 @@ export function TherapistDashboardPage() {
             and themes.
           </li>
           <li>
-            Clearly communicate that SERENITY does not provide medical advice or
-            crisis guidance.
+            Clearly communicate that SERENITY does not diagnose or replace professional help.
           </li>
         </ul>
       </Card>
+
+      <SupportDisclaimer />
     </motion.div>
   );
 }

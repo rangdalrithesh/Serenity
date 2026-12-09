@@ -68,7 +68,11 @@ export const CheckinService = {
   },
   async featureImportance() {
     const { data } = await api.get('/api/feature-importance');
-    return data as Array<{ factor: string; contribution: number }>;
+    return data as Array<{
+      factor: string;
+      contribution: number;
+      kind?: 'scoring_weights' | 'model_importance';
+    }>;
   },
   async checkinBreakdown() {
     const { data } = await api.get('/api/checkin-breakdown');

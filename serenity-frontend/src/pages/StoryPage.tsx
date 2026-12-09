@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { SupportDisclaimer } from '../components/ui/SupportDisclaimer';
+import { scoreSourceLabel } from '../config/supportResources';
 import { useAppStore } from '../store/useAppStore';
 import { generateSupportiveStory } from '../services/geminiService';
 import { StoryService } from '../services/api';
@@ -10,6 +12,7 @@ import { StoryService } from '../services/api';
 type LocationState = {
   fromCheckIn?: boolean;
   finalScore?: number;
+  scoreSource?: 'heuristic' | 'random_forest';
   topFactor?: string;
   emotionalContext?: string;
 };
@@ -23,7 +26,7 @@ function useTypedLocation() {
 export function StoryPage() {
   const { state } = useTypedLocation();
   const navigate = useNavigate();
-  const { user, stressScore } = useAppStore();
+  const { user, stressScore, stressSource } = useAppStore();
   const [loading, setLoading] = useState(false);
   const [story, setStory] = useState<string>('');
   const [question, setQuestion] = useState<string>('');
@@ -32,6 +35,7 @@ export function StoryPage() {
   const [error, setError] = useState<string | null>(null);
 
   const effectiveScore = state?.finalScore ?? stressScore ?? 0.4;
+  const effectiveSource = state?.scoreSource ?? stressSource;
   const effectiveFactor =
     state?.topFactor ?? 'recent habits and daily narratives';
   const emotionalContext =
@@ -104,9 +108,15 @@ export function StoryPage() {
             awareness score. It&apos;s not advice—just a gentle mirror.
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-          <span>Current score:</span>
-<span className="rounded-full bg-slate-900/70 px-3 py-1 font-semibold text-sky-serenity">            {Math.round(effectiveScore * 100)} / 100
+        <div className="flex flex-col items-end gap-1 text-xs text-slate-600 dark:text-slate-300">
+          <div className="flex items-center gap-2">
+            <span>Current score:</span>
+            <span className="rounded-full bg-slate-900/70 px-3 py-1 font-semibold text-sky-serenity">
+              {Math.round(effectiveScore * 100)} / 100
+            </span>
+          </div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            {scoreSourceLabel(effectiveSource)}
           </span>
         </div>
       </div>
@@ -188,6 +198,7 @@ export function StoryPage() {
           <span aria-hidden className="text-lg">🌿</span>
         </div>
       </Card>
+      <SupportDisclaimer />
     </div>
   );
 }

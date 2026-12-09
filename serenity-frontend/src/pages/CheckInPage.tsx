@@ -100,7 +100,7 @@ function MemeButton({
 
 export function CheckInPage() {
   const navigate = useNavigate();
-  const { user, setStressScore, setFeatureImportance, setCheckinData } = useAppStore();
+  const { user, setStressScore, setStressSource, setFeatureImportance, setCheckinData } = useAppStore();
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [memeChoice, setMemeChoice] = useState<string | null>(null);
   const [bingeEpisodes, setBingeEpisodes] = useState(0);
@@ -152,12 +152,14 @@ export function CheckInPage() {
       await CheckinService.submitCheckin(payload);
       const prediction = await CheckinService.predict(payload);
       setStressScore(prediction.final_score);
+      setStressSource(prediction.source ?? 'heuristic');
       const importance = await CheckinService.featureImportance();
       setFeatureImportance(importance);
       navigate('/story', {
         state: {
           fromCheckIn: true,
           finalScore: prediction.final_score,
+          scoreSource: prediction.source,
           topFactor: prediction.top_contributing_factor,
           emotionalContext: narrative || memeChoice || 'No description given',
         },
@@ -298,7 +300,7 @@ export function CheckInPage() {
             <Card title="🍵 the coping era check" subtitle="how often has alcohol or substances been part of the unwind lately?">
               <div className="space-y-4">
                 <p className="text-xs text-slate-600 dark:text-slate-300">
-                  zero judgment, full transparency. helps the model see how you're managing stress — not rate you as a person 🫶
+                  zero judgment, full transparency. helps estimate your check-in score — not rate you as a person 🫶
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {([

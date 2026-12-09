@@ -11,7 +11,10 @@ export type User = {
 export type FeatureImportance = {
   factor: string;
   contribution: number;
+  kind?: 'scoring_weights' | 'model_importance';
 }[];
+
+export type ScoreSource = 'heuristic' | 'random_forest';
 
 export type CheckInData = {
   bingeEpisodes?: number;
@@ -28,12 +31,14 @@ type AppState = {
   user: User | null;
   token: string | null;
   stressScore: number | null;
+  stressSource: ScoreSource | null;
   featureImportance: FeatureImportance;
   checkinData: CheckInData | null;
   setTheme: (theme: Theme) => void;
   setUser: (user: User | null) => void;
   setToken: (token: string | null) => void;
   setStressScore: (score: number | null) => void;
+  setStressSource: (source: ScoreSource | null) => void;
   setFeatureImportance: (fi: FeatureImportance) => void;
   setCheckinData: (data: CheckInData | null) => void;
   logout: () => void;
@@ -47,12 +52,14 @@ export const useAppStore = create<AppState>()(
       user: null,
       token: null,
       stressScore: null,
+      stressSource: null,
       featureImportance: [],
       checkinData: null,
       setTheme: (theme) => set({ theme }),
       setUser: (user) => set({ user }),
       setToken: (token) => set({ token }),
       setStressScore: (stressScore) => set({ stressScore }),
+      setStressSource: (stressSource) => set({ stressSource }),
       setFeatureImportance: (featureImportance) => set({ featureImportance }),
       setCheckinData: (checkinData) => set({ checkinData }),
       logout: () =>
@@ -60,6 +67,7 @@ export const useAppStore = create<AppState>()(
           user: null,
           token: null,
           stressScore: null,
+          stressSource: null,
           featureImportance: [],
           checkinData: null,
         }),
@@ -71,6 +79,7 @@ export const useAppStore = create<AppState>()(
         user: state.user,
         token: state.token,
         stressScore: state.stressScore,
+        stressSource: state.stressSource,
         featureImportance: state.featureImportance,
         checkinData: state.checkinData,
       }),
