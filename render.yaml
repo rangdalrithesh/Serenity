@@ -2,7 +2,7 @@ services:
   - type: web
     name: serenity-backend
     runtime: python
-    buildCommand: pip install -r backend/requirements.txt && python backend/ml/train_model.py
+    buildCommand: pip install -r backend/requirements.txt && python backend/ml/train_model.py && python backend/ml/evaluate_models.py
     startCommand: cd backend && python app.py
     envVars:
       - key: GEMINI_API_KEY

@@ -44,6 +44,7 @@ from ml.pipeline import (  # noqa: E402
 REPORTS_DIR = Path(__file__).resolve().parent / "reports"
 JSON_REPORT_PATH = REPORTS_DIR / "model_evaluation.json"
 MD_REPORT_PATH = REPORTS_DIR / "model_evaluation.md"
+MODEL_STATUS_PATH = Path(Config.MODEL_STATUS_PATH)
 
 MIN_CV_MAE_IMPROVEMENT_RATIO = 0.05
 MIN_TEST_R2 = 0.05
@@ -459,8 +460,71 @@ def _format_markdown_report(report: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def write_model_status(
+    report: Dict[str, Any], status_path: Path | None = None
+) -> Dict[str, Any]:
+    """
+    Persist model_status.json deciding whether the trained model is usable.
+
+    Gating rule: RandomForest (current) CV MAE must beat Dummy (mean) CV MAE by
+    at least 5% AND test R² must be strictly above 0.05.
+    """
+    target_path = Path(status_path) if status_path is not None else MODEL_STATUS_PATH
+    rf_row = next(r for r in report["models"] if r["model"] == "RandomForest (current)")
+    mean_row = next(r for r in report["models"] if r["model"] == "Dummy (mean)")
+    best_name = report["best_non_dummy_model"]
+    best_row = next(r for r in report["models"] if r["model"] == best_name)
+
+    rf_imp_pct = float(rf_row["vs_mean_baseline"]["cv_mae_improvement_pct"])
+    rf_test_r2 = float(rf_row["test"]["r2"])
+    usable = bool(
+        (rf_imp_pct / 100.0) >= MIN_CV_MAE_IMPROVEMENT_RATIO
+        and rf_test_r2 > MIN_TEST_R2
+    )
+
+    if usable:
+        reason = (
+            f"RandomForest CV MAE improved by {rf_imp_pct:+.2f}% (>= 5.0%) "
+            f"and test R² is {rf_test_r2:.4f} (> 0.05)."
+        )
+    else:
+        reason = (
+            f"RandomForest CV MAE improvement ({rf_imp_pct:+.2f}%) is below 5.0% "
+            f"and test R² ({rf_test_r2:.4f}) is below 0.05; verdict: {report['verdict']}."
+        )
+
+    status = {
+        "usable": usable,
+        "reason": reason,
+        "rule": {
+            "min_cv_mae_improvement_ratio": MIN_CV_MAE_IMPROVEMENT_RATIO,
+            "min_test_r2": MIN_TEST_R2,
+        },
+        "metrics": {
+            "model": rf_row["model"],
+            "cv_mae_mean": rf_row["cv"]["mae_mean"],
+            "baseline_cv_mae_mean": mean_row["cv"]["mae_mean"],
+            "cv_mae_improvement_pct": rf_imp_pct,
+            "test_mae": rf_row["test"]["mae"],
+            "baseline_test_mae": mean_row["test"]["mae"],
+            "test_r2": rf_test_r2,
+            "best_candidate_model": best_name,
+            "best_candidate_cv_mae_improvement_pct": best_row["vs_mean_baseline"][
+                "cv_mae_improvement_pct"
+            ],
+            "best_candidate_test_r2": best_row["test"]["r2"],
+        },
+        "evaluated_at": report["generated_at"],
+    }
+
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    target_path.write_text(json.dumps(status, indent=2), encoding="utf-8")
+    return status
+
+
 def main() -> None:
     report = run_evaluation(save_reports=True)
+    status = write_model_status(report)
     print("\n" + "=" * 78)
     print("SERENITY MODEL COMPARISON SUMMARY")
     print("=" * 78)
@@ -479,6 +543,7 @@ def main() -> None:
     print(f"Best non-dummy model (CV MAE): {report['best_non_dummy_model']}")
     print(f"Saved JSON report: {JSON_REPORT_PATH}")
     print(f"Saved MD report:   {MD_REPORT_PATH}")
+    print(f"Saved status:      {MODEL_STATUS_PATH} (usable={status['usable']})")
     print(f"VERDICT: {report['verdict']}")
     print("=" * 78)
 

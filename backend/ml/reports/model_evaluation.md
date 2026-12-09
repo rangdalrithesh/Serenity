@@ -1,6 +1,6 @@
 # Serenity Model Evaluation Report
 
-- **Generated:** 2026-12-09T09:47:21.752806+00:00
+- **Generated:** 2026-12-09T09:48:57.618942+00:00
 - **Dataset:** `students_mental_health_survey.csv` (7022 rows)
 - **Splits:** Train 4914 | Validation 1054 | Test 1054
 - **Target (`Mental_Health_Risk`) train mean / std:** `0.4653` / `0.1838`

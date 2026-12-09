@@ -12,7 +12,8 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from ml.pipeline import Config, MentalHealthPredictor, print_evaluation_report  # noqa: E402
+from ml.evaluate_models import run_evaluation, write_model_status  # noqa: E402
+from ml.pipeline import MentalHealthPredictor, print_evaluation_report  # noqa: E402
 
 
 def main() -> None:
@@ -34,6 +35,10 @@ def main() -> None:
     print(f"Stored feature defaults ({len(predictor.processor.feature_defaults)}):")
     for key, val in predictor.processor.feature_defaults.items():
         print(f"  {key}: {val}")
+
+    report = run_evaluation(save_reports=True)
+    status = write_model_status(report)
+    print(f"Model usability status: usable={status['usable']} ({status['reason']})")
 
 
 if __name__ == "__main__":

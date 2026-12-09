@@ -1,0 +1,21 @@
+{
+  "usable": false,
+  "reason": "RandomForest CV MAE improvement (+0.69%) is below 5.0% and test R\u00b2 (-0.0006) is below 0.05; verdict: no model beats the baseline; the data shows no usable signal for these features.",
+  "rule": {
+    "min_cv_mae_improvement_ratio": 0.05,
+    "min_test_r2": 0.05
+  },
+  "metrics": {
+    "model": "RandomForest (current)",
+    "cv_mae_mean": 0.1473,
+    "baseline_cv_mae_mean": 0.1483,
+    "cv_mae_improvement_pct": 0.69,
+    "test_mae": 0.149,
+    "baseline_test_mae": 0.1483,
+    "test_r2": -0.0006,
+    "best_candidate_model": "LassoCV",
+    "best_candidate_cv_mae_improvement_pct": 2.19,
+    "best_candidate_test_r2": 0.0292
+  },
+  "evaluated_at": "2026-12-09T09:48:57.618942+00:00"
+}

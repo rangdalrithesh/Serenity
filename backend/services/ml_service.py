@@ -9,6 +9,7 @@ model file is missing or inference fails.
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from pathlib import Path
@@ -25,6 +26,7 @@ if str(BACKEND_DIR) not in sys.path:
 from ml.pipeline import Config, MentalHealthPredictor  # noqa: E402
 
 MODEL_PATH = BACKEND_DIR / "ml" / "student_mh_model.pkl"
+STATUS_PATH = BACKEND_DIR / "ml" / "model_status.json"
 
 _predictor: Optional[MentalHealthPredictor] = None
 _load_attempted = False
@@ -65,6 +67,30 @@ def reset_model_cache() -> None:
     global _predictor, _load_attempted
     _predictor = None
     _load_attempted = False
+
+
+def get_model_status(status_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Read model_status.json verdict; defaults to usable=False if missing or invalid."""
+    target_path = Path(status_path) if status_path is not None else STATUS_PATH
+    if not target_path.exists():
+        return {
+            "usable": False,
+            "reason": f"Status file not found at {target_path}; using heuristic fallback.",
+        }
+    try:
+        data = json.loads(target_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or "usable" not in data:
+            return {
+                "usable": False,
+                "reason": f"Malformed status file at {target_path}; using heuristic fallback.",
+            }
+        return data
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to read model status from %s (%s).", target_path, exc)
+        return {
+            "usable": False,
+            "reason": f"Error reading status file ({exc}); using heuristic fallback.",
+        }
 
 
 def ensure_model_exists(
@@ -337,21 +363,44 @@ def _aggregate_feature_importances(
 
     sorted_items = sorted(grouped.items(), key=lambda x: x[1], reverse=True)
     return [
-        {"factor": label, "contribution": round(value, 4)}
+        {
+            "factor": label,
+            "contribution": round(value, 4),
+            "kind": "model_importance",
+        }
         for label, value in sorted_items
     ]
 
 
-def get_feature_importance(model_path: Optional[Path] = None) -> List[Dict[str, Any]]:
-    """Return grouped model feature importances sorted descending, or fallback."""
+def get_feature_importance(
+    model_path: Optional[Path] = None,
+    status_path: Optional[Path] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Return grouped model feature importances when usable=True, or heuristic
+    scoring weights with kind='scoring_weights' when usable=False or unavailable.
+    """
+    status = get_model_status(status_path)
+    if not bool(status.get("usable", False)):
+        return [
+            {**item, "kind": "scoring_weights"}
+            for item in HEURISTIC_FEATURE_IMPORTANCE
+        ]
+
     predictor = get_model(model_path)
     if predictor is None:
-        return list(HEURISTIC_FEATURE_IMPORTANCE)
+        return [
+            {**item, "kind": "scoring_weights"}
+            for item in HEURISTIC_FEATURE_IMPORTANCE
+        ]
     try:
         return _aggregate_feature_importances(predictor)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Failed to compute model feature importance (%s).", exc)
-        return list(HEURISTIC_FEATURE_IMPORTANCE)
+        return [
+            {**item, "kind": "scoring_weights"}
+            for item in HEURISTIC_FEATURE_IMPORTANCE
+        ]
 
 
 def _select_top_contributing_factor(
@@ -439,15 +488,26 @@ def _select_top_contributing_factor(
 
 
 def predict_stress(
-    checkin_payload: Dict[str, Any], model_path: Optional[Path] = None
+    checkin_payload: Dict[str, Any],
+    model_path: Optional[Path] = None,
+    status_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """
     Predict student stress/mental-health risk score (0-1) from a check-in payload.
 
-    Uses the trained RandomForestRegressor when available and falls back to the
-    weighted heuristic if the model artifact is absent or fails at runtime.
+    Routes to the trained RandomForestRegressor ONLY when model_status.json marks
+    usable=True and the artifact loads cleanly; otherwise uses the transparent
+    weighted heuristic (source='heuristic').
     """
     payload = checkin_payload or {}
+    status = get_model_status(status_path)
+    if not bool(status.get("usable", False)):
+        logger.info(
+            "Trained model gated off (%s); using weighted heuristic.",
+            status.get("reason", "usable=false"),
+        )
+        return compute_heuristic_score(payload)
+
     predictor = get_model(model_path)
     if predictor is None:
         return compute_heuristic_score(payload)
